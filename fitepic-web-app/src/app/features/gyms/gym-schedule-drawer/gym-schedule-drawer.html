@@ -176,6 +176,11 @@
                     </div>
 
                     <div class="athlete-result-actions">
+                      <app-notes-ai-badge
+                        class="athlete-result-ai-badge"
+                        [status]="entry.result?.notesWeightExtractionStatus"
+                        [explanation]="entry.result?.notesWeightExtractionExplanation"
+                      />
                       <button
                         mat-icon-button
                         type="button"
@@ -199,6 +204,18 @@
                       </button>
                     </div>
                   </header>
+
+                  <!--
+                    Workout-level notes for this athlete's result. Always
+                    visible (not behind the expander): they're what any
+                    AI-derived weights below were read from.
+                  -->
+                  @if (notesFor(entry); as notes) {
+                    <div class="athlete-result-notes">
+                      <span class="athlete-result-notes-label">Notes</span>
+                      <p class="athlete-result-notes-text">{{ notes }}</p>
+                    </div>
+                  }
 
                   @if (isExpanded(entry.athleteId) && hasExpandableLogs(entry)) {
                     <div class="athlete-exercise-logs">

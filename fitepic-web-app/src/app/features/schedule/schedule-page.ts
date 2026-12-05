@@ -26,6 +26,10 @@ import { DashboardWorkoutCardResponse } from '../../core/api/generated/models/da
 import { ScheduleListResponse } from '../../core/api/generated/models/schedule-list-response';
 import { getWebAppErrorCode } from '../../core/api/error-code';
 import { ProfileService } from '../../core/profile/profile.service';
+import {
+  createNotesExtractionPoller,
+  isNotesExtractionPending,
+} from '../../core/workouts/notes-weight-extraction';
 
 import { WorkoutCard } from '../dashboard/workout-card/workout-card';
 import { WorkoutDrawer } from '../dashboard/workout-drawer/workout-drawer';
@@ -83,6 +87,15 @@ export class SchedulePage implements AfterViewInit, OnDestroy {
   private readonly snackBar = inject(MatSnackBar);
   private readonly workoutsService = inject(WorkoutsService);
   private readonly workoutDrawerService = inject(WorkoutDrawerService);
+
+  /**
+   * Re-fetches (6s / 12s / 24s) while any loaded workout is still having
+   * weights calculated from its notes. Timers are cancelled when the page is
+   * destroyed.
+   */
+  private readonly extractionPoller = createNotesExtractionPoller(() =>
+    this.refreshPendingExtraction(),
+  );
 
   // ── View state ────────────────────────────────────────────────────────────
 
@@ -299,6 +312,7 @@ export class SchedulePage implements AfterViewInit, OnDestroy {
 
       this.calendar.set(res);
       this.resolveSelectedDateAfterLoad(res);
+      this.extractionPoller.sync(this.hasPendingExtraction());
     } catch (err) {
       if (token !== this.calendarReqToken) return;
       if (await this.handleTimezoneRequired(err)) {
@@ -318,6 +332,7 @@ export class SchedulePage implements AfterViewInit, OnDestroy {
       const res = await this.schedule.loadList({});
       this.list.set(res);
       this.listLoadedOnce = true;
+      this.extractionPoller.sync(this.hasPendingExtraction());
     } catch (err) {
       if (await this.handleTimezoneRequired(err)) {
         await this.loadList();
@@ -370,6 +385,72 @@ export class SchedulePage implements AfterViewInit, OnDestroy {
       queryParams: { reason: 'timezone-required', returnUrl: '/schedule' },
     });
     return false;
+  }
+
+  /** Every card currently held by either view. */
+  private loadedCards(): DashboardWorkoutCardResponse[] {
+    const l = this.list();
+    return [
+      ...(this.calendar()?.workouts ?? []),
+      ...(l?.yesterday ?? []),
+      ...(l?.today ?? []),
+      ...(l?.tomorrow ?? []),
+      ...(l?.future ?? []),
+      ...(l?.past ?? []),
+    ];
+  }
+
+  private hasPendingExtraction(): boolean {
+    return this.loadedCards().some((c) => isNotesExtractionPending(c));
+  }
+
+  /**
+   * Quiet reload used by {@link extractionPoller}: no skeletons, selection and
+   * scroll position untouched, and the open drawer (if any) is swapped to the
+   * fresh card. The list is patched card-by-card from its first page rather
+   * than replaced, so pages already loaded by infinite scroll are kept.
+   * Resolves to whether anything is still `Pending`.
+   */
+  private async refreshPendingExtraction(): Promise<boolean> {
+    if (this.calendar()) {
+      const token = this.calendarReqToken;
+      const year = this.displayedYear();
+      const month = this.displayedMonth();
+      const res = await this.schedule.loadCalendar(year, month);
+      // Drop the response if a normal load started or the month moved meanwhile.
+      if (token === this.calendarReqToken && res.year === year && res.month === month) {
+        this.calendar.set(res);
+      }
+    }
+    if (this.listLoadedOnce) {
+      const res = await this.schedule.loadList({});
+      const fresh = new Map<string, DashboardWorkoutCardResponse>();
+      for (const c of [
+        ...(res.yesterday ?? []),
+        ...(res.today ?? []),
+        ...(res.tomorrow ?? []),
+        ...(res.future ?? []),
+        ...(res.past ?? []),
+      ]) {
+        if (c.id) fresh.set(c.id, c);
+      }
+      const patch = (cards: DashboardWorkoutCardResponse[] | null | undefined) =>
+        cards?.map((c) => (c.id && fresh.get(c.id)) || c);
+      this.list.update((prev) =>
+        prev
+          ? {
+              ...prev,
+              yesterday: patch(prev.yesterday),
+              today: patch(prev.today),
+              tomorrow: patch(prev.tomorrow),
+              future: patch(prev.future),
+              past: patch(prev.past),
+            }
+          : prev,
+      );
+    }
+    this.workoutDrawerService.refresh(this.loadedCards());
+    return this.hasPendingExtraction();
   }
 
   private refreshActiveView(): void {

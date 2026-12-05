@@ -12,7 +12,7 @@ export interface WebAppErrorBody {
   /**
    * Optional structured details (e.g., per-field validation messages).
    */
-  details?: any | null;
+  details?: any;
 
   /**
    * Human-readable error message. Not stable; do not match on this.

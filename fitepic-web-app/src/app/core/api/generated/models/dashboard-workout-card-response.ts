@@ -3,6 +3,7 @@
 
 import { DashboardWorkoutExerciseResponse } from '../models/dashboard-workout-exercise-response';
 import { DashboardWorkoutScoreResponse } from '../models/dashboard-workout-score-response';
+import { NotesWeightExtractionStatus } from '../models/notes-weight-extraction-status';
 import { ScheduledWorkoutStatus } from '../models/scheduled-workout-status';
 export interface DashboardWorkoutCardResponse {
 
@@ -44,6 +45,30 @@ export interface DashboardWorkoutCardResponse {
    * Workout name (e.g. "Upper Body").
    */
   name?: string | null;
+
+  /**
+   * The signed-in athlete's workout-level notes for this scheduled workout, returned as
+   * stored with line breaks preserved. For a group workout these are the notes on the
+   * athlete's own result, never another athlete's. Null when the workout is not
+   * `Completed`, when the athlete entered no notes or only whitespace, or when the
+   * athlete has no result for a group workout. Read-only. Describes the same row as
+   * FitEpic.Api.Models.WebApp.Response.DashboardWorkoutCardResponse.NotesWeightExtractionStatus.
+   */
+  notes?: string | null;
+
+  /**
+   * Plain-language explanation of what was calculated from the notes and why. Null unless
+   * FitEpic.Api.Models.WebApp.Response.DashboardWorkoutCardResponse.NotesWeightExtractionStatus is `Applied`.
+   */
+  notesWeightExtractionExplanation?: string | null;
+
+  /**
+   * Where the extraction of weights from the completed workout's notes stands. Never null.
+   * `None` — nothing to process. `Pending` — the server is calculating weights from
+   * the notes; re-fetch shortly. `Applied` — logs with `source = NotesDerived` were
+   * created. `NoWeightsFound` and `Failed` — nothing was created; show nothing.
+   */
+  notesWeightExtractionStatus?: NotesWeightExtractionStatus;
 
   /**
    * AspNetUsers id of the athlete who programmed this row, when that athlete is not the

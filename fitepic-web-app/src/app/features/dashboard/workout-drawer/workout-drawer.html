@@ -13,6 +13,10 @@
           @if (metaLine()) {
             <span class="drawer-meta">{{ metaLine() }}</span>
           }
+          <app-notes-ai-badge
+            [status]="w.notesWeightExtractionStatus"
+            [explanation]="w.notesWeightExtractionExplanation"
+          />
         </div>
       </div>
       <button mat-icon-button (click)="close()" aria-label="Close">
@@ -152,11 +156,33 @@
         </section>
       }
 
+      <!--
+        The athlete's workout-level notes (null unless completed with notes).
+        Shown above the logs because any AI-marked weights were read from them.
+      -->
+      @if (w.notes?.trim()) {
+        <section class="drawer-section">
+          <h3 class="section-title">Notes</h3>
+          <pre class="raw-text">{{ w.notes }}</pre>
+        </section>
+      }
+
       @if (hasExercises()) {
         <section class="drawer-section">
-          <h3 class="section-title">{{ isCompleted() ? 'Exercise Logs' : 'Exercises' }}</h3>
+          <!--
+            AI badge beside the heading: shown while weights are being read
+            from the notes, or once logs below were created from them. Click
+            for what is happening / what was counted.
+          -->
+          <div class="section-title-row">
+            <h3 class="section-title">{{ isCompleted() ? 'Exercise Logs' : 'Exercises' }}</h3>
+            <app-notes-ai-badge
+              [status]="w.notesWeightExtractionStatus"
+              [explanation]="w.notesWeightExtractionExplanation"
+            />
+          </div>
           <ul class="exercise-list">
-            @for (ex of w.exercises; track $index) {
+            @for (ex of exercises(); track $index) {
               <li class="exercise-item">
                 <div class="exercise-prescribed">
                   <span class="exercise-name">{{ ex.name }}</span>

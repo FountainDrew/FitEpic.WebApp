@@ -168,3 +168,21 @@
   font-weight: 500;
   color: var(--fe-primary);
 }
+
+// Footer row: score (left) and the notes AI badge pinned to the lower right.
+.workout-card-footer {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+
+  .workout-card-score {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+}
+
+.workout-card-ai-badge {
+  margin-left: auto;
+  margin-top: 10px;
+  flex-shrink: 0;
+}
