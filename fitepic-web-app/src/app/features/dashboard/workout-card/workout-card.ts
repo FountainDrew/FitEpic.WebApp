@@ -6,13 +6,14 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { DashboardWorkoutCardResponse } from '../../../core/api/generated/models/dashboard-workout-card-response';
 import { formatDurationFromIso } from '../../../core/workouts/format-duration';
 import { formatScoreDisplay } from '../../../core/workouts/score-display';
+import { NotesAiBadge } from '../../shared/notes-ai-badge/notes-ai-badge';
 import { WorkoutDrawerService } from '../workout-drawer/workout-drawer.service';
 
 type BodyMode = 'raw' | 'exercises' | 'placeholder';
 
 @Component({
   selector: 'app-workout-card',
-  imports: [MatCardModule, MatIconModule, MatTooltipModule],
+  imports: [MatCardModule, MatIconModule, MatTooltipModule, NotesAiBadge],
   templateUrl: './workout-card.html',
   styleUrl: './workout-card.scss',
 })

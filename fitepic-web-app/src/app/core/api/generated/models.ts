@@ -51,6 +51,7 @@ export type { MobileAthleteSelfProfileResponse } from './models/mobile-athlete-s
 export type { MonthlyStatsPeriodResponse } from './models/monthly-stats-period-response';
 export type { MonthlyStatsResponse } from './models/monthly-stats-response';
 export type { MyAthleteProfileResponse } from './models/my-athlete-profile-response';
+export type { NotesWeightExtractionStatus } from './models/notes-weight-extraction-status';
 export type { PagedQuotesResponse } from './models/paged-quotes-response';
 export type { ParsedWorkoutExerciseResponse } from './models/parsed-workout-exercise-response';
 export type { ParseWorkoutErrorResponse } from './models/parse-workout-error-response';
@@ -102,6 +103,7 @@ export type { WorkoutDeletionPreviewResponse } from './models/workout-deletion-p
 export type { WorkoutDeletionResultResponse } from './models/workout-deletion-result-response';
 export type { WorkoutExerciseLogRequest } from './models/workout-exercise-log-request';
 export type { WorkoutExerciseLogResponse } from './models/workout-exercise-log-response';
+export type { WorkoutExerciseLogSource } from './models/workout-exercise-log-source';
 export type { WorkoutExerciseRequest } from './models/workout-exercise-request';
 export type { WorkoutExerciseResponse } from './models/workout-exercise-response';
 export type { WorkoutOrigin } from './models/workout-origin';

@@ -12,6 +12,7 @@ import {
   isTimeBasedScoreType,
 } from '../../../core/workouts/score-display';
 import { WorkoutsService } from '../../../core/workouts/workouts.service';
+import { NotesAiBadge } from '../../shared/notes-ai-badge/notes-ai-badge';
 import { showGymError, SYNC_RESULT_MESSAGES } from '../../../core/gyms/gym-error-messages';
 import { createPendingAction } from '../../../core/async/pending-action';
 import { ConfirmActionDialog, ConfirmActionDialogData } from '../../gyms/confirm-action-dialog';
@@ -24,7 +25,7 @@ import { WorkoutDrawerService } from './workout-drawer.service';
 
 @Component({
   selector: 'app-workout-drawer',
-  imports: [MatIconModule, MatButtonModule],
+  imports: [MatIconModule, MatButtonModule, NotesAiBadge],
   templateUrl: './workout-drawer.html',
   styleUrl: './workout-drawer.scss',
 })
@@ -94,6 +95,26 @@ export class WorkoutDrawer {
     if (isTimeBasedScoreType(this.service.workout()?.score?.scoreType)) return false;
     return true;
   });
+
+  /**
+   * The card's exercises with each one's logs in round-then-set order. The
+   * API orders logs by `orderIndex` then set number with no round tie-break,
+   * and the logs it derives from the notes share an `orderIndex`, so they can
+   * arrive as Round 2, 3, 4, 1. Logs with neither number keep their place at
+   * the end.
+   */
+  protected readonly exercises = computed(() =>
+    (this.service.workout()?.exercises ?? []).map((ex) => ({
+      ...ex,
+      logs: ex.logs
+        ? [...ex.logs].sort(
+            (a, b) =>
+              (a.roundNumber ?? Infinity) - (b.roundNumber ?? Infinity) ||
+              (a.setNumber ?? Infinity) - (b.setNumber ?? Infinity),
+          )
+        : ex.logs,
+    })),
+  );
 
   @HostListener('document:keydown.escape')
   protected onEscape(): void {

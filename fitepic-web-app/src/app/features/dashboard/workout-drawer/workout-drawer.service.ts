@@ -24,6 +24,18 @@ export class WorkoutDrawerService {
     this.selected.set(workout);
   }
 
+  /**
+   * Swaps the open drawer's card for its freshly loaded copy (matched by id),
+   * so a background re-fetch updates an open drawer too. No-op when the drawer
+   * is closed or the card is no longer in `cards`.
+   */
+  refresh(cards: readonly DashboardWorkoutCardResponse[]): void {
+    const current = this.selected();
+    if (!current?.id) return;
+    const fresh = cards.find((c) => c.id === current.id);
+    if (fresh) this.selected.set(fresh);
+  }
+
   close(): void {
     this.selected.set(null);
   }

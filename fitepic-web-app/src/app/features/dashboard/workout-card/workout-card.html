@@ -51,8 +51,20 @@
       }
     </div>
 
-    @if (scoreDisplay(); as score) {
-      <div class="workout-card-score">{{ score }}</div>
-    }
+    <!--
+      Footer: score on the left, and in the lower-right corner the AI badge
+      for weights read from the workout notes (renders nothing unless that is
+      in progress or applied).
+    -->
+    <div class="workout-card-footer">
+      @if (scoreDisplay(); as score) {
+        <div class="workout-card-score">{{ score }}</div>
+      }
+      <app-notes-ai-badge
+        class="workout-card-ai-badge"
+        [status]="card().notesWeightExtractionStatus"
+        [explanation]="card().notesWeightExtractionExplanation"
+      />
+    </div>
   </mat-card-content>
 </mat-card>

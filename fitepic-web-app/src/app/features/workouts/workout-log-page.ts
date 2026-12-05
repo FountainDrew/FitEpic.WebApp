@@ -18,6 +18,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 
 import { WorkoutsService } from '../../core/workouts/workouts.service';
+import { isNotesDerivedLog } from '../../core/workouts/notes-weight-extraction';
 import { showGymError, SYNC_RESULT_MESSAGES } from '../../core/gyms/gym-error-messages';
 import { createPendingAction } from '../../core/async/pending-action';
 import { ScheduledWorkoutResponse } from '../../core/api/generated/models/scheduled-workout-response';
@@ -296,7 +297,14 @@ export class WorkoutLogPage implements OnInit {
       this.prefillDuration(
         isLoggedByThisAthlete ? (sw.duration ?? w?.duration ?? null) : (w?.duration ?? null),
       );
-      const existingLogs = isLoggedByThisAthlete ? (sw.exerciseLogs ?? []) : [];
+      // Logs the server derived from the notes are read-only and owned by the
+      // server: any change sent for one is ignored. Leave them out of the
+      // form so a row never binds to one — a weight typed into the row is
+      // then saved as a new entered log, which is what makes the server drop
+      // that exercise's notes-derived logs.
+      const existingLogs = isLoggedByThisAthlete
+        ? (sw.exerciseLogs ?? []).filter((l) => !isNotesDerivedLog(l))
+        : [];
       this.exerciseGroups.set(this.buildExerciseGroups(w, existingLogs, isLoggedByThisAthlete));
     } catch {
       this.error.set('Could not load the workout. Try again.');

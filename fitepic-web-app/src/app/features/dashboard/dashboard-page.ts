@@ -20,6 +20,10 @@ import { WeeklyStatsResponse } from '../../core/api/generated/models/weekly-stat
 import { DashboardWorkoutCardResponse } from '../../core/api/generated/models/dashboard-workout-card-response';
 import { DashboardWorkoutsResponse } from '../../core/api/generated/models/dashboard-workouts-response';
 import { getWebAppErrorCode } from '../../core/api/error-code';
+import {
+  createNotesExtractionPoller,
+  isNotesExtractionPending,
+} from '../../core/workouts/notes-weight-extraction';
 
 import { QuoteCard } from './quote-card/quote-card';
 import { StreakActivity } from './streak-activity/streak-activity';
@@ -85,6 +89,15 @@ export class DashboardPage implements OnInit {
 
   protected readonly user = inject(AuthService).currentUser;
 
+  /**
+   * Re-fetches the cards (6s / 12s / 24s) while any completed workout is
+   * still having weights calculated from its notes. Timers are cancelled when
+   * the page is destroyed.
+   */
+  private readonly extractionPoller = createNotesExtractionPoller(() =>
+    this.refreshPendingExtraction(),
+  );
+
   protected readonly stats = signal<WeeklyStatsResponse | null>(null);
   protected readonly statsLoading = signal(true);
   protected readonly statsError = signal<string | null>(null);
@@ -125,15 +138,39 @@ export class DashboardPage implements OnInit {
   }
 
   private findCardById(id: string): DashboardWorkoutCardResponse | null {
-    const w = this.workouts();
-    if (!w) return null;
-    const all = [
-      ...(w.today ?? []),
-      ...(w.tomorrow ?? []),
-      ...(w.yesterday ?? []),
-      ...(w.future ?? []),
-    ];
-    return all.find((c) => c.id === id) ?? null;
+    return allCards(this.workouts()).find((c) => c.id === id) ?? null;
+  }
+
+  /**
+   * Quiet reload used by {@link extractionPoller}: no skeleton, and the open
+   * drawer (if any) is swapped to the fresh card. When a workout has left
+   * `Pending` its notes-derived logs have changed, so the weekly "weight
+   * lifted" figure is refreshed too. Resolves to whether anything is still
+   * `Pending`.
+   */
+  private async refreshPendingExtraction(): Promise<boolean> {
+    const pendingBefore = pendingExtractionIds(allCards(this.workouts()));
+    const res = await firstValueFrom(
+      apiWebappDashboardsWorkoutsV1Get(this.http, this.config.rootUrl),
+    );
+    this.workouts.set(res.body);
+    const cards = allCards(res.body);
+    this.workoutDrawerService.refresh(cards);
+    const pendingAfter = pendingExtractionIds(cards);
+    if ([...pendingBefore].some((id) => !pendingAfter.has(id))) void this.refreshStatsQuietly();
+    return pendingAfter.size > 0;
+  }
+
+  /** Re-reads the weekly stats in place, without the loading skeleton. */
+  private async refreshStatsQuietly(): Promise<void> {
+    try {
+      const res = await firstValueFrom(
+        apiWebappDashboardsWeeklyStatsV1Get(this.http, this.config.rootUrl),
+      );
+      this.stats.set(res.body);
+    } catch {
+      // Keep the figures already on screen; the next normal load corrects them.
+    }
   }
 
   protected async retryStats(): Promise<void> {
@@ -171,6 +208,7 @@ export class DashboardPage implements OnInit {
         apiWebappDashboardsWorkoutsV1Get(this.http, this.config.rootUrl),
       );
       this.workouts.set(res.body);
+      this.extractionPoller.sync(pendingExtractionIds(allCards(res.body)).size > 0);
     } catch (err) {
       if (await this.handleTimezoneRequired(err)) {
         await this.loadWorkouts();
@@ -327,4 +365,15 @@ export class DashboardPage implements OnInit {
     if (mins === 0) return `${hours}h`;
     return `${hours}h ${mins}m`;
   }
+}
+
+function allCards(w: DashboardWorkoutsResponse | null): DashboardWorkoutCardResponse[] {
+  if (!w) return [];
+  return [...(w.today ?? []), ...(w.tomorrow ?? []), ...(w.yesterday ?? []), ...(w.future ?? [])];
+}
+
+function pendingExtractionIds(cards: readonly DashboardWorkoutCardResponse[]): Set<string> {
+  const ids = new Set<string>();
+  for (const c of cards) if (c.id && isNotesExtractionPending(c)) ids.add(c.id);
+  return ids;
 }

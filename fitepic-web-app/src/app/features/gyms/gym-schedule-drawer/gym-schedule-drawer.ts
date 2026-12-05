@@ -20,6 +20,12 @@ import { showGymError, SYNC_RESULT_MESSAGES } from '../../../core/gyms/gym-error
 import { createPendingAction } from '../../../core/async/pending-action';
 import { formatScoreTitleAndValue } from '../../../core/workouts/score-display';
 import { formatDurationFromIso } from '../../../core/workouts/format-duration';
+import {
+  createNotesExtractionPoller,
+  isNotesDerivedLog,
+  isNotesExtractionPending,
+} from '../../../core/workouts/notes-weight-extraction';
+import { NotesAiBadge } from '../../shared/notes-ai-badge/notes-ai-badge';
 import { AthleteResultEntryResponse } from '../../../core/api/generated/models/athlete-result-entry-response';
 import { WorkoutExerciseLogResponse } from '../../../core/api/generated/models/workout-exercise-log-response';
 import { ScheduledWorkoutResultsResponse } from '../../../core/api/generated/models/scheduled-workout-results-response';
@@ -55,7 +61,7 @@ import { GymScheduleDrawerService } from './gym-schedule-drawer.service';
  */
 @Component({
   selector: 'app-gym-schedule-drawer',
-  imports: [MatIconModule, MatButtonModule, MatTooltipModule],
+  imports: [MatIconModule, MatButtonModule, MatTooltipModule, NotesAiBadge],
   templateUrl: './gym-schedule-drawer.html',
   styleUrl: './gym-schedule-drawer.scss',
 })
@@ -108,6 +114,18 @@ export class GymScheduleDrawer {
     () => this.allEntries().length > 0,
   );
 
+  // ─── Weights from notes ────────────────────────────────────────────────
+
+  /**
+   * Re-fetches the results (6s / 12s / 24s) while any athlete's result is
+   * still having weights calculated from its notes — right after a coach
+   * save, or when an athlete has just saved from mobile. Cancelled when the
+   * drawer closes or the component is destroyed.
+   */
+  private readonly extractionPoller = createNotesExtractionPoller(() =>
+    this.refreshPendingExtraction(),
+  );
+
   constructor() {
     // Fetch the per-athlete results whenever the drawer opens on a new row
     // (or the same row after an action completion). The effect lives in the
@@ -116,6 +134,7 @@ export class GymScheduleDrawer {
     effect(() => {
       const row = this.service.row();
       if (!row) {
+        this.extractionPoller.cancel();
         this.resultsResponse.set(null);
         this.resultsError.set(null);
         this.expandedAthleteIds.set(new Set());
@@ -193,6 +212,11 @@ export class GymScheduleDrawer {
     return d ? `Duration: ${d}` : null;
   }
 
+  /** The athlete's workout-level notes, or null when blank. */
+  protected notesFor(entry: AthleteResultEntryResponse): string | null {
+    return entry.result?.notes?.trim() || null;
+  }
+
   protected hasExpandableLogs(entry: AthleteResultEntryResponse): boolean {
     const logs = entry.result?.exerciseLogs ?? [];
     return logs.some((l) => !l.isDeleted);
@@ -262,13 +286,25 @@ export class GymScheduleDrawer {
   protected groupedLogsFor(
     entry: AthleteResultEntryResponse,
   ): { exerciseName: string; sets: WorkoutExerciseLogResponse[] }[] {
-    const logs = (entry.result?.exerciseLogs ?? []).filter((l) => !l.isDeleted);
+    const live = (entry.result?.exerciseLogs ?? []).filter((l) => !l.isDeleted);
+    // Once a weight has been entered for an exercise, the server drops that
+    // exercise's notes-derived logs — but only a few seconds after the save.
+    // Until then both sets come back; hide the notes-derived ones so the
+    // weight isn't shown twice.
+    const exerciseKey = (l: WorkoutExerciseLogResponse) =>
+      l.workoutExerciseId ?? l.exerciseName ?? '';
+    const enteredWeightKeys = new Set(
+      live.filter((l) => !isNotesDerivedLog(l) && l.actualWeightLbs != null).map(exerciseKey),
+    );
+    const logs = live.filter(
+      (l) => !(isNotesDerivedLog(l) && enteredWeightKeys.has(exerciseKey(l))),
+    );
     const groups = new Map<
       string,
       { exerciseName: string; orderIndex: number; sets: WorkoutExerciseLogResponse[] }
     >();
     for (const log of logs) {
-      const key = log.workoutExerciseId ?? log.exerciseName ?? '';
+      const key = exerciseKey(log);
       const existing = groups.get(key);
       if (existing) {
         existing.sets.push(log);
@@ -525,6 +561,7 @@ export class GymScheduleDrawer {
         ctx.scheduledWorkoutId,
       );
       this.resultsResponse.set(res);
+      this.extractionPoller.sync(anyResultPending(res));
     } catch (err) {
       // Log the raw error so DevTools shows status + response body. The
       // snackbar copy stays minimal; the real diagnosis happens in the
@@ -540,6 +577,25 @@ export class GymScheduleDrawer {
     } finally {
       this.loadingResults.set(false);
     }
+  }
+
+  /**
+   * Quiet reload used by {@link extractionPoller}: no skeleton and no error
+   * state — a failed attempt just leaves the current results on screen.
+   * Resolves to whether any result is still `Pending`.
+   */
+  private async refreshPendingExtraction(): Promise<boolean> {
+    const ctx = this.contextFromRow();
+    if (!ctx) return false;
+    const res = await this.workoutsService.getGroupResults(
+      ctx.gymId,
+      ctx.groupId,
+      ctx.scheduledWorkoutId,
+    );
+    // The drawer may have closed or moved to another workout meanwhile.
+    if (this.service.row()?.scheduled.id !== ctx.scheduledWorkoutId) return false;
+    this.resultsResponse.set(res);
+    return anyResultPending(res);
   }
 
   /**
@@ -565,4 +621,8 @@ export class GymScheduleDrawer {
       this.router.navigate(['/workouts/log', row.scheduled.id!], { queryParams }),
     );
   }
+}
+
+function anyResultPending(res: ScheduledWorkoutResultsResponse | null): boolean {
+  return (res?.athletes ?? []).some((a) => a.result != null && isNotesExtractionPending(a.result));
 }

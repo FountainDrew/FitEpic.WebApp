@@ -3783,7 +3783,7 @@
           "Mobile - ScheduledWorkouts"
         ],
         "summary": "Sync a batch of scheduled workout create, update, or delete operations from the mobile client's outbox.",
-        "description": "Accepts an array of sync operations and applies them server-side using Last-Write-Wins conflict\r\nresolution. All accepted operations are written atomically in a single database transaction.\r\n            \r\nOperations where the server record is newer return `ConflictResolved` — the mobile client\r\nshould re-pull those records on the next delta pull.\r\n            \r\nTwo scheduling targets are supported:\r\n<list type=\"bullet\"><item><description>Self-scheduling (`athleteId == currentAthlete`, `trainingGroupId == null`) — always permitted.</description></item><item><description>Group scheduling (`trainingGroupId` set) — the requesting athlete must be Coach, Admin, or Owner of the group's gym.</description></item></list>\r\nCross-athlete scheduling via peer connections (the legacy `ProgramWorkouts` flow) is no longer\r\nsupported and returns `403 Forbidden`. Add the athlete to a training group instead.\r\n            \r\nThe server always overrides the `isLocked` field — the mobile payload value is ignored.\r\nFor locked records, only log fields (`status`, `scoreResult`, `notes`,\r\n`exerciseLogs`) may be updated; template fields are preserved.\r\n            \r\nRequires a valid `Authorization: Bearer {token}` header.",
+        "description": "Accepts an array of sync operations and applies them server-side using Last-Write-Wins conflict\r\nresolution. All accepted operations are written atomically in a single database transaction.\r\n            \r\nOperations where the server record is newer return `ConflictResolved` — the mobile client\r\nshould re-pull those records on the next delta pull.\r\n            \r\nTwo scheduling targets are supported:\r\n<list type=\"bullet\"><item><description>Self-scheduling (`athleteId == currentAthlete`, `trainingGroupId == null`) — always permitted.</description></item><item><description>Group scheduling (`trainingGroupId` set) — the requesting athlete must be Coach, Admin, or Owner of the group's gym.</description></item></list>\r\nCross-athlete scheduling via peer connections (the legacy `ProgramWorkouts` flow) is no longer\r\nsupported and returns `403 Forbidden`. Add the athlete to a training group instead.\r\n            \r\nThe server always overrides the `isLocked` field — the mobile payload value is ignored.\r\nFor locked records, only log fields (`status`, `scoreResult`, `notes`,\r\n`exerciseLogs`) may be updated; template fields are preserved.\r\n            \r\n**Exercise log reconciliation.** Incoming logs are upserted by `id`, and stored logs\r\nthe payload leaves out are soft-deleted. Logs with `source = NotesDerived` are the\r\nexception: they are owned by the server, so the payload may include or omit them with the\r\nsame result, and any change to one (including `isDeleted`) is ignored. Every log\r\ncreated from a payload is `Manual`.\r\n            \r\n**Weights from notes.** When a completed workout's `notes` contain a weight (for\r\nexample \"50 lb db, 95 lb snatch\") the server reads them after the save and creates\r\n`NotesDerived` exercise logs. Each result item reports\r\n`notesWeightExtractionStatus`; when it is `Pending`, run the delta pull again\r\na few seconds later to receive the logs and the explanation. AMRAP workouts are excluded.\r\n            \r\nRequires a valid `Authorization: Bearer {token}` header.",
         "requestBody": {
           "description": "A plain list of scheduled workout payloads. Set `isDeleted: true` on any item to soft-delete it.",
           "content": {
@@ -3851,7 +3851,7 @@
           "Mobile - ScheduledWorkouts"
         ],
         "summary": "Pull scheduled workouts that have changed since a given timestamp (delta sync).",
-        "description": "Returns all scheduled workouts (including soft-deleted ones) with `UpdatedAt` strictly greater\r\nthan `since`. Omit `since` for a full bootstrap pull.\r\n            \r\nReturns only workouts owned by the authenticated athlete. Workouts programmed by the\r\nauthenticated athlete for other athletes are not included here — those are retrieved\r\non-demand via `GET /athletes/{id}/scheduledworkouts`.\r\n            \r\nEach record includes its full hydrated `exerciseLogs` array. The response also carries a\r\nserver-generated `Timestamp` the mobile client should store as its next `since` cursor.\r\n            \r\nRequires a valid `Authorization: Bearer {token}` header.",
+        "description": "Returns all scheduled workouts (including soft-deleted ones) with `UpdatedAt` strictly greater\r\nthan `since`. Omit `since` for a full bootstrap pull.\r\n            \r\nReturns only workouts owned by the authenticated athlete. Workouts programmed by the\r\nauthenticated athlete for other athletes are not included here — those are retrieved\r\non-demand via `GET /athletes/{id}/scheduledworkouts`.\r\n            \r\nEach record includes its full hydrated `exerciseLogs` array. The response also carries a\r\nserver-generated `Timestamp` the mobile client should store as its next `since` cursor.\r\n            \r\nEach record also carries `notesWeightExtractionStatus` and\r\n`notesWeightExtractionExplanation`, and each log its `source`. When the server\r\nfinishes calculating weights from a workout's notes it updates the record's\r\n`updatedAt`, so the record and its notes-derived logs arrive together here.\r\n            \r\nRequires a valid `Authorization: Bearer {token}` header.",
         "parameters": [
           {
             "name": "since",
@@ -3913,7 +3913,7 @@
           "Mobile - ScheduledWorkouts"
         ],
         "summary": "Sync a batch of scheduled workout create, update, or delete operations from the mobile client's outbox.",
-        "description": "Accepts an array of sync operations and applies them server-side using Last-Write-Wins conflict\r\nresolution. All accepted operations are written atomically in a single database transaction.\r\n            \r\nOperations where the server record is newer return `ConflictResolved` — the mobile client\r\nshould re-pull those records on the next delta pull.\r\n            \r\nTwo scheduling targets are supported:\r\n<list type=\"bullet\"><item><description>Self-scheduling (`athleteId == currentAthlete`, `trainingGroupId == null`) — always permitted.</description></item><item><description>Group scheduling (`trainingGroupId` set) — the requesting athlete must be Coach, Admin, or Owner of the group's gym.</description></item></list>\r\nCross-athlete scheduling via peer connections (the legacy `ProgramWorkouts` flow) is no longer\r\nsupported and returns `403 Forbidden`. Add the athlete to a training group instead.\r\n            \r\nThe server always overrides the `isLocked` field — the mobile payload value is ignored.\r\nFor locked records, only log fields (`status`, `scoreResult`, `notes`,\r\n`exerciseLogs`) may be updated; template fields are preserved.\r\n            \r\nRequires a valid `Authorization: Bearer {token}` header.",
+        "description": "Accepts an array of sync operations and applies them server-side using Last-Write-Wins conflict\r\nresolution. All accepted operations are written atomically in a single database transaction.\r\n            \r\nOperations where the server record is newer return `ConflictResolved` — the mobile client\r\nshould re-pull those records on the next delta pull.\r\n            \r\nTwo scheduling targets are supported:\r\n<list type=\"bullet\"><item><description>Self-scheduling (`athleteId == currentAthlete`, `trainingGroupId == null`) — always permitted.</description></item><item><description>Group scheduling (`trainingGroupId` set) — the requesting athlete must be Coach, Admin, or Owner of the group's gym.</description></item></list>\r\nCross-athlete scheduling via peer connections (the legacy `ProgramWorkouts` flow) is no longer\r\nsupported and returns `403 Forbidden`. Add the athlete to a training group instead.\r\n            \r\nThe server always overrides the `isLocked` field — the mobile payload value is ignored.\r\nFor locked records, only log fields (`status`, `scoreResult`, `notes`,\r\n`exerciseLogs`) may be updated; template fields are preserved.\r\n            \r\n**Exercise log reconciliation.** Incoming logs are upserted by `id`, and stored logs\r\nthe payload leaves out are soft-deleted. Logs with `source = NotesDerived` are the\r\nexception: they are owned by the server, so the payload may include or omit them with the\r\nsame result, and any change to one (including `isDeleted`) is ignored. Every log\r\ncreated from a payload is `Manual`.\r\n            \r\n**Weights from notes.** When a completed workout's `notes` contain a weight (for\r\nexample \"50 lb db, 95 lb snatch\") the server reads them after the save and creates\r\n`NotesDerived` exercise logs. Each result item reports\r\n`notesWeightExtractionStatus`; when it is `Pending`, run the delta pull again\r\na few seconds later to receive the logs and the explanation. AMRAP workouts are excluded.\r\n            \r\nRequires a valid `Authorization: Bearer {token}` header.",
         "requestBody": {
           "description": "A plain list of scheduled workout payloads. Set `isDeleted: true` on any item to soft-delete it.",
           "content": {
@@ -3981,7 +3981,7 @@
           "Mobile - ScheduledWorkouts"
         ],
         "summary": "Pull scheduled workouts that have changed since a given timestamp (delta sync).",
-        "description": "Returns all scheduled workouts (including soft-deleted ones) with `UpdatedAt` strictly greater\r\nthan `since`. Omit `since` for a full bootstrap pull.\r\n            \r\nReturns only workouts owned by the authenticated athlete. Workouts programmed by the\r\nauthenticated athlete for other athletes are not included here — those are retrieved\r\non-demand via `GET /athletes/{id}/scheduledworkouts`.\r\n            \r\nEach record includes its full hydrated `exerciseLogs` array. The response also carries a\r\nserver-generated `Timestamp` the mobile client should store as its next `since` cursor.\r\n            \r\nRequires a valid `Authorization: Bearer {token}` header.",
+        "description": "Returns all scheduled workouts (including soft-deleted ones) with `UpdatedAt` strictly greater\r\nthan `since`. Omit `since` for a full bootstrap pull.\r\n            \r\nReturns only workouts owned by the authenticated athlete. Workouts programmed by the\r\nauthenticated athlete for other athletes are not included here — those are retrieved\r\non-demand via `GET /athletes/{id}/scheduledworkouts`.\r\n            \r\nEach record includes its full hydrated `exerciseLogs` array. The response also carries a\r\nserver-generated `Timestamp` the mobile client should store as its next `since` cursor.\r\n            \r\nEach record also carries `notesWeightExtractionStatus` and\r\n`notesWeightExtractionExplanation`, and each log its `source`. When the server\r\nfinishes calculating weights from a workout's notes it updates the record's\r\n`updatedAt`, so the record and its notes-derived logs arrive together here.\r\n            \r\nRequires a valid `Authorization: Bearer {token}` header.",
         "parameters": [
           {
             "name": "since",
@@ -6308,7 +6308,7 @@
           "Training Groups"
         ],
         "summary": "Coach-on-behalf write into a group-scheduled workout's per-athlete result row.",
-        "description": "**v14 (2026-05-22).** The Coach/Admin/Owner of the gym records log fields (status,\r\nscoreResult, notes, duration, exerciseLogs) for the target athlete on the supplied\r\ngroup-scheduled row. Writes into `ScheduledGroupWorkoutAthleteResult` keyed by\r\n`(scheduledWorkoutId, targetAthleteId)` — distinct from the athlete's own self-write\r\npath on the sync endpoint, which keys to the JWT caller. The target's existing result row\r\n(if any) is updated in place; otherwise a new row is created. Child `ExerciseLogs`\r\nare reconciled — incoming logs are upserted by Id; logs present on the existing row but\r\nabsent from this payload are soft-deleted.\r\n            \r\nAuthorization: caller must be Coach/Admin/Owner of the gym; cannot target themselves\r\n(use the regular sync endpoint for self-writes); target must be a current\r\n`TrainingGroupMembership` member of the group with the mid-flight rule satisfied\r\n(`row.ScheduledDate >= membership.AssignedAt`).\r\n            \r\nPersonal-scheduled rows are not addressable here — the route requires a `groupId`\r\nsegment and the service validates the row belongs to that group.\r\n            \r\nRequires a valid `Authorization: Bearer {token}` header.",
+        "description": "**v14 (2026-05-22).** The Coach/Admin/Owner of the gym records log fields (status,\r\nscoreResult, notes, duration, exerciseLogs) for the target athlete on the supplied\r\ngroup-scheduled row. Writes into `ScheduledGroupWorkoutAthleteResult` keyed by\r\n`(scheduledWorkoutId, targetAthleteId)` — distinct from the athlete's own self-write\r\npath on the sync endpoint, which keys to the JWT caller. The target's existing result row\r\n(if any) is updated in place; otherwise a new row is created. Child `ExerciseLogs`\r\nare reconciled — incoming logs are upserted by Id; logs present on the existing row but\r\nabsent from this payload are soft-deleted. Logs with `source = NotesDerived` are\r\nowned by the server: the payload may include or omit them with the same result, and any\r\nchange to one is ignored.\r\n            \r\n**Weights from notes.** When the result is Completed and `notes` contain a weight,\r\nthe server reads them after the save and creates `NotesDerived` exercise logs. The\r\nresponse reports `notesWeightExtractionStatus`; when it is `Pending`, re-fetch\r\nthe results a few seconds later to receive the logs and the explanation.\r\n            \r\nAuthorization: caller must be Coach/Admin/Owner of the gym; cannot target themselves\r\n(use the regular sync endpoint for self-writes); target must be a current\r\n`TrainingGroupMembership` member of the group with the mid-flight rule satisfied\r\n(`row.ScheduledDate >= membership.AssignedAt`).\r\n            \r\nPersonal-scheduled rows are not addressable here — the route requires a `groupId`\r\nsegment and the service validates the row belongs to that group.\r\n            \r\nRequires a valid `Authorization: Bearer {token}` header.",
         "parameters": [
           {
             "name": "gymId",
@@ -7948,6 +7948,15 @@
             "type": "integer",
             "description": "0-based display order of this log entry within the scheduled workout.",
             "format": "int32"
+          },
+          "source": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WorkoutExerciseLogSource"
+              }
+            ],
+            "description": "Who created this log. `Manual` — entered by the athlete or a coach.\r\n`NotesDerived` — created by the server from weights in the workout notes.",
+            "example": "Manual"
           }
         },
         "additionalProperties": false,
@@ -8437,6 +8446,21 @@
             "format": "date-time",
             "nullable": true
           },
+          "notesWeightExtractionStatus": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NotesWeightExtractionStatus"
+              }
+            ],
+            "description": "Where the extraction of weights from FitEpic.Api.Models.Response.AthleteResultPayloadResponse.Notes stands. Never null. Read-only:\r\nthe server ignores this field in requests.\r\n<list type=\"bullet\"><item><description>`None` — nothing to process: no notes, no weight-like number in them, the workout is not completed, or it is an AMRAP.</description></item><item><description>`Pending` — extraction is queued or running. Re-fetch shortly to get the result.</description></item><item><description>`Applied` — exercise logs with `source = NotesDerived` were created from the notes.</description></item><item><description>`NoWeightsFound` — extraction ran but matched no weight to an exercise.</description></item><item><description>`Failed` — extraction failed after retries. It is retried when the notes next change.</description></item></list>",
+            "example": "Applied"
+          },
+          "notesWeightExtractionExplanation": {
+            "type": "string",
+            "description": "Plain-language explanation of what was calculated from the notes and why. Null unless\r\nFitEpic.Api.Models.Response.AthleteResultPayloadResponse.NotesWeightExtractionStatus is `Applied`. Read-only.",
+            "nullable": true,
+            "example": "You used 50 lb dumbbells for the bench press, counted as 100 lb per rep because it takes two."
+          },
           "updatedAt": {
             "type": "string",
             "description": "When this result row was last updated (server-stamped on every write).",
@@ -8775,6 +8799,26 @@
             "type": "boolean",
             "description": "Schedule-shape lock. When `true`, the caller cannot reschedule, unschedule, or\r\notherwise move this row — the client should hide reschedule / unschedule affordances.\r\nAlways `true` for group-targeted rows (the gym owns the schedule shape).\r\n<strong>Scope:</strong> this flag gates schedule-shape mutations only. Per-athlete\r\nresult writes — logging, marking complete, scoring, notes, duration, exercise logs —\r\nremain allowed regardless of this flag."
           },
+          "notes": {
+            "type": "string",
+            "description": "The signed-in athlete's workout-level notes for this scheduled workout, returned as\r\nstored with line breaks preserved. For a group workout these are the notes on the\r\nathlete's own result, never another athlete's. Null when the workout is not\r\n`Completed`, when the athlete entered no notes or only whitespace, or when the\r\nathlete has no result for a group workout. Read-only. Describes the same row as\r\nFitEpic.Api.Models.WebApp.Response.DashboardWorkoutCardResponse.NotesWeightExtractionStatus.",
+            "nullable": true,
+            "example": "30 lb db curls, 135 belt squat, 75 push press, 50 lb rows"
+          },
+          "notesWeightExtractionStatus": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NotesWeightExtractionStatus"
+              }
+            ],
+            "description": "Where the extraction of weights from the completed workout's notes stands. Never null.\r\n`None` — nothing to process. `Pending` — the server is calculating weights from\r\nthe notes; re-fetch shortly. `Applied` — logs with `source = NotesDerived` were\r\ncreated. `NoWeightsFound` and `Failed` — nothing was created; show nothing.",
+            "example": "Applied"
+          },
+          "notesWeightExtractionExplanation": {
+            "type": "string",
+            "description": "Plain-language explanation of what was calculated from the notes and why. Null unless\r\nFitEpic.Api.Models.WebApp.Response.DashboardWorkoutCardResponse.NotesWeightExtractionStatus is `Applied`.",
+            "nullable": true
+          },
           "exercises": {
             "type": "array",
             "items": {
@@ -8832,8 +8876,17 @@
           },
           "notes": {
             "type": "string",
-            "description": "Athlete-entered free-text note for this set, or null.",
+            "description": "Athlete-entered free-text note for this set. Null when the athlete entered none.",
             "nullable": true
+          },
+          "source": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WorkoutExerciseLogSource"
+              }
+            ],
+            "description": "Who created this log. `Manual` — entered by the athlete or a coach.\r\n`NotesDerived` — created by the server from weights in the workout notes; show it\r\nas distinct from athlete-entered logs.",
+            "example": "Manual"
           }
         },
         "additionalProperties": false
@@ -9070,6 +9123,21 @@
             "description": "Timestamp when the result transitioned to `Completed`. Null when status is not\r\nCompleted. Once stamped, preserved across subsequent edits while still Completed.",
             "format": "date-time",
             "nullable": true
+          },
+          "notesWeightExtractionStatus": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NotesWeightExtractionStatus"
+              }
+            ],
+            "description": "Where the extraction of weights from FitEpic.Api.Models.Response.GroupResultOnBehalfResponse.Notes stands. Never null. Read-only:\r\nthe server ignores this field in requests.\r\n<list type=\"bullet\"><item><description>`None` — nothing to process: no notes, no weight-like number in them, the workout is not completed, or it is an AMRAP.</description></item><item><description>`Pending` — extraction is queued or running. Re-fetch shortly to get the result.</description></item><item><description>`Applied` — exercise logs with `source = NotesDerived` were created from the notes.</description></item><item><description>`NoWeightsFound` — extraction ran but matched no weight to an exercise.</description></item><item><description>`Failed` — extraction failed after retries. It is retried when the notes next change.</description></item></list>",
+            "example": "Applied"
+          },
+          "notesWeightExtractionExplanation": {
+            "type": "string",
+            "description": "Plain-language explanation of what was calculated from the notes and why. Null unless\r\nFitEpic.Api.Models.Response.GroupResultOnBehalfResponse.NotesWeightExtractionStatus is `Applied`. Read-only.",
+            "nullable": true,
+            "example": "You used 50 lb dumbbells for the bench press, counted as 100 lb per rep because it takes two."
           },
           "createdAt": {
             "type": "string",
@@ -9583,6 +9651,16 @@
         },
         "additionalProperties": false,
         "description": "The authenticated athlete's self-profile (Web App surface). Distinct from\r\n`AthleteProfileResponse`, which represents a connected athlete's display\r\ndata on the Mobile surface."
+      },
+      "NotesWeightExtractionStatus": {
+        "enum": [
+          "None",
+          "Pending",
+          "Applied",
+          "NoWeightsFound",
+          "Failed"
+        ],
+        "type": "string"
       },
       "PagedQuotesResponse": {
         "type": "object",
@@ -10233,12 +10311,27 @@
             "nullable": true,
             "example": "00:18:42"
           },
+          "notesWeightExtractionStatus": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NotesWeightExtractionStatus"
+              }
+            ],
+            "description": "Where the extraction of weights from FitEpic.Api.Models.Response.ScheduledWorkoutResponse.Notes stands. Never null. Read-only:\r\nthe server ignores this field in requests.\r\n<list type=\"bullet\"><item><description>`None` — nothing to process: no notes, no weight-like number in them, the workout is not completed, or it is an AMRAP.</description></item><item><description>`Pending` — extraction is queued or running. Re-fetch shortly to get the result.</description></item><item><description>`Applied` — exercise logs with `source = NotesDerived` were created from the notes.</description></item><item><description>`NoWeightsFound` — extraction ran but matched no weight to an exercise.</description></item><item><description>`Failed` — extraction failed after retries. It is retried when the notes next change.</description></item></list>",
+            "example": "Applied"
+          },
+          "notesWeightExtractionExplanation": {
+            "type": "string",
+            "description": "Plain-language explanation of what was calculated from the notes and why. Null unless\r\nFitEpic.Api.Models.Response.ScheduledWorkoutResponse.NotesWeightExtractionStatus is `Applied`. Read-only.",
+            "nullable": true,
+            "example": "You used 50 lb dumbbells for the bench press, counted as 100 lb per rep because it takes two."
+          },
           "exerciseLogs": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/WorkoutExerciseLogResponse"
             },
-            "description": "The individual exercise log entries capturing the athlete's actual performance.\r\nAlways present; may be empty if the athlete has not yet logged results.",
+            "description": "The individual exercise log entries capturing the athlete's actual performance.\r\nAlways present; may be empty if the athlete has not yet logged results. Includes logs the\r\nserver created from the notes (`source = NotesDerived`).",
             "nullable": true
           },
           "createdAt": {
@@ -10656,6 +10749,15 @@
             "description": "Indicates how the server resolved this item. Stable string values — clients may switch on them.\r\n<list type=\"bullet\"><item><description>`Accepted` — the payload was newer than the server record and has been persisted.</description></item><item><description>`ConflictResolved` — the server record was newer (Last-Write-Wins); the client should re-pull this entity.</description></item><item><description>`Forbidden` — the caller does not have permission to write this row (e.g., not Coach/Admin/Owner of the workout's gym, or a peer-connection programming attempt). Other rows in the batch are unaffected.</description></item><item><description>`BlockedByHistory` — emitted when attempting to delete a gym workout that has one or more `ScheduledWorkout` rows with `Status == Completed`. The workout must be archived (set `IsArchived: true`) instead so completed history remains resolvable. Other rows in the batch are unaffected.</description></item><item><description>`ScoreRequiresCompleted` — emitted on `ScheduledWorkout` sync when an incoming row has a non-empty `ScoreResult` but `Status` other than `Completed`. Mark the row `Completed` before retrying.</description></item></list>",
             "nullable": true,
             "example": "Accepted"
+          },
+          "notesWeightExtractionStatus": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NotesWeightExtractionStatus"
+              }
+            ],
+            "description": "Scheduled-workout sync only: where the extraction of weights from the row's notes stands\r\nafter this operation. `Pending` means the server is calculating weights from the\r\nnotes — run the delta pull again shortly to receive the result. Never null. Always\r\n`None` for other sync domains and for items that were not `Accepted`.",
+            "example": "Pending"
           }
         },
         "additionalProperties": false,
@@ -10898,8 +11000,7 @@
             "nullable": true
           },
           "details": {
-            "description": "Optional structured details (e.g., per-field validation messages).",
-            "nullable": true
+            "description": "Optional structured details (e.g., per-field validation messages)."
           }
         },
         "additionalProperties": false
@@ -11471,6 +11572,15 @@
             "description": "Zero-based position of this exercise within the workout sequence.",
             "format": "int32"
           },
+          "source": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WorkoutExerciseLogSource"
+              }
+            ],
+            "description": "Who created this log. `Manual` — entered by the athlete or by a coach on their\r\nbehalf. `NotesDerived` — created by the server from weights in the workout notes;\r\nread-only, and any client change to it (including `isDeleted`) is ignored.",
+            "example": "Manual"
+          },
           "updatedAt": {
             "type": "string",
             "description": "The UTC timestamp of the most recent server-side modification.",
@@ -11484,6 +11594,13 @@
         },
         "additionalProperties": false,
         "description": "A single exercise log entry within a FitEpic.Api.Models.Response.ScheduledWorkoutResponse, representing\r\nthe athlete's actual performance for one exercise. Includes soft-deleted entries so the mobile\r\nclient can remove them from its local store."
+      },
+      "WorkoutExerciseLogSource": {
+        "enum": [
+          "Manual",
+          "NotesDerived"
+        ],
+        "type": "string"
       },
       "WorkoutExerciseRequest": {
         "required": [
