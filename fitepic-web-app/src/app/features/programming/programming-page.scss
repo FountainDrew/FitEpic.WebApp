@@ -1,0 +1,142 @@
+// The page fills the viewport below the top bar so the board, not the page,
+// is what scrolls: sideways across days, and down within a single day.
+:host {
+  --day-column-width: 300px;
+
+  display: flex;
+  flex-direction: column;
+  // 64px top bar + 2 × 24px shell padding.
+  height: calc(100dvh - 112px);
+  min-height: 420px;
+}
+
+.page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+  flex: 0 0 auto;
+}
+
+.header-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.page-title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 500;
+  color: var(--fe-text);
+}
+
+.page-subtitle {
+  margin: 0;
+  font-size: 14px;
+  color: var(--fe-text);
+  opacity: 0.7;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.scope-select {
+  width: 200px;
+}
+
+.group-select {
+  width: 220px;
+}
+
+// ── Board ────────────────────────────────────────────────────────────────────
+
+.board {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 4px 4px 12px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+
+  &:focus-visible {
+    outline: 2px solid var(--fe-accent);
+    outline-offset: 2px;
+  }
+}
+
+// Zero-width markers at each end; the observer's margin makes them "visible"
+// shortly before the user reaches the edge.
+.edge-sentinel {
+  flex: 0 0 auto;
+  display: flex;
+  min-width: 1px;
+  margin: 0 -6px;
+}
+
+.edge-skeleton {
+  width: 48px;
+  height: 100%;
+  margin: 0 6px;
+  border-radius: 12px;
+}
+
+// ── Loading / error ──────────────────────────────────────────────────────────
+
+.board-skeleton {
+  overflow: hidden;
+}
+
+.skeleton-column {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 0 0 var(--day-column-width);
+  padding: 10px;
+  border: 1px solid var(--fe-border);
+  border-radius: 12px;
+  box-sizing: border-box;
+}
+
+.skeleton-heading {
+  width: 55%;
+  height: 20px;
+  margin-bottom: 6px;
+}
+
+.skeleton-card {
+  height: 132px;
+  border-radius: 12px;
+}
+
+.board-message {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 48px 16px;
+  color: var(--fe-text-muted);
+  text-align: center;
+
+  p {
+    margin: 0;
+  }
+}
+
+@media (max-width: 600px) {
+  :host {
+    --day-column-width: 82vw;
+    // 56px top bar on small screens.
+    height: calc(100dvh - 104px);
+  }
+}

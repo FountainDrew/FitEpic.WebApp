@@ -15,5 +15,6 @@ export const WEB_APP_ERROR_CODE: WebAppErrorCode[] = [
   'NOT_FOUND',
   'PINNED',
   'MONTH_OUT_OF_RANGE',
-  'INVALID_CURSOR'
+  'INVALID_CURSOR',
+  'FORBIDDEN'
 ];

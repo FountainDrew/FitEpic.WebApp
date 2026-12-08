@@ -8,6 +8,18 @@ import { ScheduledWorkoutStatus } from '../models/scheduled-workout-status';
 export interface DashboardWorkoutCardResponse {
 
   /**
+   * Whether the caller may move this row to another date. The client should offer
+   * drag-to-reschedule only when this is `true`; the reschedule endpoint
+   * (`PATCH /api/webapp/scheduled-workouts/{id}/date/v1`) refuses rows for which it is
+   * `false`. `true` for the caller's own unlocked `Pending` rows, and for
+   * group rows when the caller is Coach, Admin or Owner of the group's gym. `false`
+   * for completed personal rows, rows another athlete programmed for the caller, and group
+   * rows the caller only participates in. Unlike FitEpic.Api.Models.WebApp.Response.DashboardWorkoutCardResponse.IsLocked, this is specific
+   * to the caller and to rescheduling.
+   */
+  canReschedule?: boolean;
+
+  /**
    * Duration of the scheduled workout as the athlete logged it (when present) or the parent
    * workout's prescribed duration (when no athlete value yet). Precise `TimeSpan` — no
    * rounding — so time-scored workouts (e.g. a 9:33 For Time) keep their sub-minute precision.

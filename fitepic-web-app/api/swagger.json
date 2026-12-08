@@ -5201,6 +5201,176 @@
         }
       }
     },
+    "/workouts/parse-image": {
+      "post": {
+        "tags": [
+          "Mobile - Workouts"
+        ],
+        "summary": "Read a workout from a picture and return it as a structured workout.",
+        "description": "Submits a picture of a workout (whiteboard, printed sheet, handwritten page, or screenshot) to\r\nAzure OpenAI. The AI reads the workout and returns the same structure as the text parse endpoint,\r\nso the result can be reviewed and saved through the same flow. `originalText` holds the\r\nworkout text as the AI read it from the picture.\r\n            \r\nSend the picture as `multipart/form-data` in a file part named `image`. Only JPEG and PNG\r\nare accepted, up to 5 MB. Clients should downscale to about 2000 px on the long edge and convert\r\nHEIC to JPEG before upload. One workout is returned per picture; if the picture shows several,\r\nthe most prominent one is returned. The picture is not stored.\r\n            \r\nA picture parse takes noticeably longer than a text parse. Each athlete is limited to a set\r\nnumber of picture parses per hour (10 by default); further calls return 429 with a\r\n`Retry-After` header.\r\n            \r\nRequires a valid `Authorization: Bearer {token}` header.",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "required": [
+                  "Image"
+                ],
+                "type": "object",
+                "properties": {
+                  "Image": {
+                    "type": "string",
+                    "description": "The picture of the workout, sent as the multipart file part named `image`.\r\nMust be a JPEG (`image/jpeg`) or PNG (`image/png`) no larger than 5 MB.\r\nHEIC pictures must be converted to JPEG by the client before upload.",
+                    "format": "binary"
+                  }
+                }
+              },
+              "encoding": {
+                "Image": {
+                  "style": "form"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A workout was read from the picture. Returns the structured workout with all extracted details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParseWorkoutResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The picture was empty (`EmptyOrMissingImage`), was not a genuine JPEG or PNG (`UnsupportedImageType`), or contained no workout (`NoWorkoutFoundInImage`). If the `image` part is absent altogether, the standard validation problem body is returned instead.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParseWorkoutErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token is missing, expired, or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The picture is larger than 5 MB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The athlete has used all of their picture parses for the current window.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mobile/workouts/parse-image": {
+      "post": {
+        "tags": [
+          "Mobile - Workouts"
+        ],
+        "summary": "Read a workout from a picture and return it as a structured workout.",
+        "description": "Submits a picture of a workout (whiteboard, printed sheet, handwritten page, or screenshot) to\r\nAzure OpenAI. The AI reads the workout and returns the same structure as the text parse endpoint,\r\nso the result can be reviewed and saved through the same flow. `originalText` holds the\r\nworkout text as the AI read it from the picture.\r\n            \r\nSend the picture as `multipart/form-data` in a file part named `image`. Only JPEG and PNG\r\nare accepted, up to 5 MB. Clients should downscale to about 2000 px on the long edge and convert\r\nHEIC to JPEG before upload. One workout is returned per picture; if the picture shows several,\r\nthe most prominent one is returned. The picture is not stored.\r\n            \r\nA picture parse takes noticeably longer than a text parse. Each athlete is limited to a set\r\nnumber of picture parses per hour (10 by default); further calls return 429 with a\r\n`Retry-After` header.\r\n            \r\nRequires a valid `Authorization: Bearer {token}` header.",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "required": [
+                  "Image"
+                ],
+                "type": "object",
+                "properties": {
+                  "Image": {
+                    "type": "string",
+                    "description": "The picture of the workout, sent as the multipart file part named `image`.\r\nMust be a JPEG (`image/jpeg`) or PNG (`image/png`) no larger than 5 MB.\r\nHEIC pictures must be converted to JPEG by the client before upload.",
+                    "format": "binary"
+                  }
+                }
+              },
+              "encoding": {
+                "Image": {
+                  "style": "form"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A workout was read from the picture. Returns the structured workout with all extracted details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParseWorkoutResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The picture was empty (`EmptyOrMissingImage`), was not a genuine JPEG or PNG (`UnsupportedImageType`), or contained no workout (`NoWorkoutFoundInImage`). If the `image` part is absent altogether, the standard validation problem body is returned instead.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParseWorkoutErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token is missing, expired, or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The picture is larger than 5 MB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The athlete has used all of their picture parses for the current window.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/workouts/sync": {
       "post": {
         "tags": [
@@ -7103,6 +7273,77 @@
         }
       }
     },
+    "/api/webapp/programming/board/v1": {
+      "get": {
+        "tags": [
+          "WebApp - Programming"
+        ],
+        "summary": "Every scheduled workout on the caller's personal schedule between two dates, resolved in\r\nthe athlete's profile timezone. Drives the personal scope of the programming board.",
+        "description": "Row selection is identical to `GET /api/webapp/schedule/calendar/v1` for the same\r\ndates: the caller's own rows plus rows for training groups they belong to, merged with\r\nthis athlete's per-athlete completion state. Dismissed rows are excluded. Unlike the\r\ncalendar endpoint, the window is an arbitrary inclusive date range, so the board can\r\nextend in either direction as the user scrolls.\r\n            \r\nThe range may span at most 62 days.\r\n            \r\nEach card carries `canReschedule`, which says whether the caller may move that row\r\nto another date via `PATCH /api/webapp/scheduled-workouts/{id}/date/v1`.\r\n            \r\nResponse is sent with `Cache-Control: no-store` per the global API policy.\r\n            \r\nPossible `error.code` values on non-2xx responses (see `WebAppErrorCode` for the full enumeration):\r\n<list type=\"bullet\"><item><description>`VALIDATION_FAILED` (400) — from or to is missing or not a date, to is before from, or the range exceeds 62 days.</description></item><item><description>`PROFILE_TIMEZONE_REQUIRED` (400) — athlete has not set a profile timezone.</description></item><item><description>`INVALID_TIMEZONE` (400) — stored timezone is not recognized on the server.</description></item><item><description>`PROFILE_NOT_FOUND` (404) — athlete profile record is missing.</description></item><item><description>`UNAUTHENTICATED` (401) — token missing or invalid.</description></item></list>",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Inclusive lower bound (`YYYY-MM-DD`) in the athlete's profile timezone.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Inclusive upper bound (`YYYY-MM-DD`). Must be on or after from.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Returns the board payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgrammingBoardResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation or profile-timezone failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token is missing, expired, or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Athlete profile record is missing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/webapp/quotes/today/v1": {
       "get": {
         "tags": [
@@ -7677,6 +7918,315 @@
           },
           "404": {
             "description": "Athlete profile record is missing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/webapp/scheduled-workouts/{id}/date/v1": {
+      "patch": {
+        "tags": [
+          "WebApp - Scheduled Workouts"
+        ],
+        "summary": "Moves a scheduled workout to another date and changes nothing else.",
+        "description": "Sets the row's `ScheduledDate` and stamps `UpdatedAt` with server time. Results,\r\nlogs, score, notes and status are untouched, and mobile clients pick the change up on\r\ntheir next delta pull. Works for personal rows and for group rows; moving a group row\r\nmoves it for the whole training group, and athletes' logged results stay attached.\r\nMoving a row to the date it already has succeeds without writing anything.\r\n            \r\nThe caller may move a row only when its `canReschedule` flag is `true`:\r\n<list type=\"bullet\"><item><description>their own personal row that is not locked and is `Pending`; or</description></item><item><description>a group row, when they are Coach, Admin or Owner of the group's gym.</description></item></list>\r\n            \r\nPossible `error.code` values on non-2xx responses (see `WebAppErrorCode` for the full enumeration):\r\n<list type=\"bullet\"><item><description>`VALIDATION_FAILED` (400) — `scheduledDate` is missing or not a date.</description></item><item><description>`UNAUTHENTICATED` (401) — token missing or invalid.</description></item><item><description>`FORBIDDEN` (403) — the caller can see the row but may not move it: it is a completed personal row, a row another athlete programmed for them, or a group row they only participate in.</description></item><item><description>`NOT_FOUND` (404) — no such scheduled workout, it has been unscheduled, or it is not visible to the caller.</description></item></list>",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "GUID of the scheduled workout to move.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "The new date.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/RescheduleScheduledWorkoutRequest"
+                  }
+                ],
+                "description": "Request body for `PATCH /api/webapp/scheduled-workouts/{id}/date/v1`."
+              }
+            },
+            "text/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/RescheduleScheduledWorkoutRequest"
+                  }
+                ],
+                "description": "Request body for `PATCH /api/webapp/scheduled-workouts/{id}/date/v1`."
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/RescheduleScheduledWorkoutRequest"
+                  }
+                ],
+                "description": "Request body for `PATCH /api/webapp/scheduled-workouts/{id}/date/v1`."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The scheduled workout is on the requested date.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RescheduleScheduledWorkoutResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token is missing, expired, or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not move this scheduled workout.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The scheduled workout was not found or is not visible to the caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/webapp/scheduled-workouts/v1": {
+      "post": {
+        "tags": [
+          "WebApp - Scheduled Workouts"
+        ],
+        "summary": "Schedules an existing workout on the caller's own schedule.",
+        "description": "Creates one `Pending` scheduled workout for the caller on `scheduledDate`. The\r\nscore type is copied from the workout and the server generates the id. The new row is\r\nthe caller's own: unlocked, and movable (`canReschedule = true`).\r\n            \r\nThe workout must be live (not deleted or archived) and one the caller may schedule:\r\na workout they authored, or one in the library of a gym they are Coach, Admin or Owner of.\r\n            \r\nThe response is the new row as a full workout card, identical to what\r\n`GET /api/webapp/programming/board/v1` would return for it.\r\n            \r\nPossible `error.code` values on non-2xx responses (see `WebAppErrorCode` for the full enumeration):\r\n<list type=\"bullet\"><item><description>`VALIDATION_FAILED` (400) — `workoutId` or `scheduledDate` is missing or malformed.</description></item><item><description>`UNAUTHENTICATED` (401) — token missing or invalid.</description></item><item><description>`NOT_FOUND` (404) — no such workout, it is deleted or archived, or the caller may not schedule it.</description></item></list>",
+        "requestBody": {
+          "description": "The workout and the date to schedule it on.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/ScheduleWorkoutRequest"
+                  }
+                ],
+                "description": "Request body for the web-app \"schedule an existing workout\" endpoints\r\n(`POST /api/webapp/scheduled-workouts/v1` and\r\n`POST /api/webapp/gyms/{gymId}/groups/{groupId}/scheduled-workouts/v1`)."
+              }
+            },
+            "text/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/ScheduleWorkoutRequest"
+                  }
+                ],
+                "description": "Request body for the web-app \"schedule an existing workout\" endpoints\r\n(`POST /api/webapp/scheduled-workouts/v1` and\r\n`POST /api/webapp/gyms/{gymId}/groups/{groupId}/scheduled-workouts/v1`)."
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/ScheduleWorkoutRequest"
+                  }
+                ],
+                "description": "Request body for the web-app \"schedule an existing workout\" endpoints\r\n(`POST /api/webapp/scheduled-workouts/v1` and\r\n`POST /api/webapp/gyms/{gymId}/groups/{groupId}/scheduled-workouts/v1`)."
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The workout was scheduled; returns the new card.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardWorkoutCardResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token is missing, expired, or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The workout was not found or may not be scheduled by the caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/webapp/gyms/{gymId}/groups/{groupId}/scheduled-workouts/v1": {
+      "post": {
+        "tags": [
+          "WebApp - Scheduled Workouts"
+        ],
+        "summary": "Schedules an existing workout for a training group.",
+        "description": "Creates one group-targeted scheduled workout on `scheduledDate`, stamped with the\r\ncaller as the programming athlete. The score type is copied from the workout and the\r\nserver generates the id. Every athlete in the group sees the row on their own schedule.\r\n            \r\nThe caller must be Coach, Admin or Owner of the gym. The workout must be live (not\r\ndeleted or archived) and either belong to this gym's library or be one the caller\r\nauthored outside any other gym's library.\r\n            \r\nThe response has the same shape as a row from\r\n`GET /api/gyms/{gymId}/groups/{groupId}/scheduled-workouts`, including\r\n`loggedCount` (0), `groupSize` and `canReschedule` (`true`).\r\n            \r\nPossible `error.code` values on non-2xx responses (see `WebAppErrorCode` for the full enumeration):\r\n<list type=\"bullet\"><item><description>`VALIDATION_FAILED` (400) — `workoutId` or `scheduledDate` is missing or malformed.</description></item><item><description>`UNAUTHENTICATED` (401) — token missing or invalid.</description></item><item><description>`FORBIDDEN` (403) — the caller is not Coach, Admin or Owner of the gym.</description></item><item><description>`NOT_FOUND` (404) — the training group is not a live group of this gym, or the workout does not exist, is deleted or archived, or may not be scheduled here by the caller.</description></item></list>",
+        "parameters": [
+          {
+            "name": "gymId",
+            "in": "path",
+            "description": "GUID of the gym that owns the training group.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "groupId",
+            "in": "path",
+            "description": "GUID of the training group to schedule for.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "The workout and the date to schedule it on.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/ScheduleWorkoutRequest"
+                  }
+                ],
+                "description": "Request body for the web-app \"schedule an existing workout\" endpoints\r\n(`POST /api/webapp/scheduled-workouts/v1` and\r\n`POST /api/webapp/gyms/{gymId}/groups/{groupId}/scheduled-workouts/v1`)."
+              }
+            },
+            "text/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/ScheduleWorkoutRequest"
+                  }
+                ],
+                "description": "Request body for the web-app \"schedule an existing workout\" endpoints\r\n(`POST /api/webapp/scheduled-workouts/v1` and\r\n`POST /api/webapp/gyms/{gymId}/groups/{groupId}/scheduled-workouts/v1`)."
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/ScheduleWorkoutRequest"
+                  }
+                ],
+                "description": "Request body for the web-app \"schedule an existing workout\" endpoints\r\n(`POST /api/webapp/scheduled-workouts/v1` and\r\n`POST /api/webapp/gyms/{gymId}/groups/{groupId}/scheduled-workouts/v1`)."
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The workout was scheduled for the group; returns the new row.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduledWorkoutResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token is missing, expired, or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller is not Coach, Admin or Owner of the gym.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The training group or workout was not found.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8799,6 +9349,10 @@
             "type": "boolean",
             "description": "Schedule-shape lock. When `true`, the caller cannot reschedule, unschedule, or\r\notherwise move this row — the client should hide reschedule / unschedule affordances.\r\nAlways `true` for group-targeted rows (the gym owns the schedule shape).\r\n<strong>Scope:</strong> this flag gates schedule-shape mutations only. Per-athlete\r\nresult writes — logging, marking complete, scoring, notes, duration, exercise logs —\r\nremain allowed regardless of this flag."
           },
+          "canReschedule": {
+            "type": "boolean",
+            "description": "Whether the caller may move this row to another date. The client should offer\r\ndrag-to-reschedule only when this is `true`; the reschedule endpoint\r\n(`PATCH /api/webapp/scheduled-workouts/{id}/date/v1`) refuses rows for which it is\r\n`false`. `true` for the caller's own unlocked `Pending` rows, and for\r\ngroup rows when the caller is Coach, Admin or Owner of the group's gym. `false`\r\nfor completed personal rows, rows another athlete programmed for the caller, and group\r\nrows the caller only participates in. Unlike FitEpic.Api.Models.WebApp.Response.DashboardWorkoutCardResponse.IsLocked, this is specific\r\nto the caller and to rescheduling."
+          },
           "notes": {
             "type": "string",
             "description": "The signed-in athlete's workout-level notes for this scheduled workout, returned as\r\nstored with line breaks preserved. For a group workout these are the notes on the\r\nathlete's own result, never another athlete's. Null when the workout is not\r\n`Completed`, when the athlete entered no notes or only whitespace, or when the\r\nathlete has no result for a group workout. Read-only. Describes the same row as\r\nFitEpic.Api.Models.WebApp.Response.DashboardWorkoutCardResponse.NotesWeightExtractionStatus.",
@@ -9757,7 +10311,7 @@
           },
           "originalText": {
             "type": "string",
-            "description": "The original workout text exactly as submitted by the caller.",
+            "description": "For a text parse, the original workout text exactly as submitted by the caller.\r\nFor a picture parse, the workout text as the AI read it from the picture; empty if the AI returned no transcription.",
             "nullable": true
           },
           "instructions": {
@@ -9923,6 +10477,39 @@
         },
         "additionalProperties": { }
       },
+      "ProgrammingBoardResponse": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "description": "Requested inclusive lower bound, echoed for client-side correlation against late responses.",
+            "format": "date",
+            "example": "2026-12-01"
+          },
+          "to": {
+            "type": "string",
+            "description": "Requested inclusive upper bound, echoed for client-side correlation.",
+            "format": "date",
+            "example": "2026-12-28"
+          },
+          "today": {
+            "type": "string",
+            "description": "Today's calendar date in the athlete's profile timezone. Clients should use this value\r\n(not the browser's `Date.now()`) to highlight the current day.",
+            "format": "date",
+            "example": "2026-12-07"
+          },
+          "workouts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardWorkoutCardResponse"
+            },
+            "description": "Every non-dismissed scheduled workout visible to the caller whose\r\nFitEpic.Api.Models.WebApp.Response.DashboardWorkoutCardResponse.ScheduledDate falls inside\r\nFitEpic.Api.Models.WebApp.Response.ProgrammingBoardResponse.From..FitEpic.Api.Models.WebApp.Response.ProgrammingBoardResponse.To. Ordered by date, then pending before completed,\r\nthen workout name. Use FitEpic.Api.Models.WebApp.Response.DashboardWorkoutCardResponse.CanReschedule to decide\r\nwhether a card may be dragged to another day.",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "Response payload for `GET /api/webapp/programming/board/v1`. Drives the web app's\r\nprogramming board — one column per day, one card per scheduled workout."
+      },
       "QuoteOfTheDayResponse": {
         "type": "object",
         "properties": {
@@ -10063,6 +10650,39 @@
         "additionalProperties": false,
         "description": "Request body for registering a new user account."
       },
+      "RescheduleScheduledWorkoutRequest": {
+        "type": "object",
+        "properties": {
+          "scheduledDate": {
+            "type": "string",
+            "description": "The calendar date to move the scheduled workout to. Required.",
+            "format": "date",
+            "nullable": true,
+            "example": "2026-12-09"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Request body for `PATCH /api/webapp/scheduled-workouts/{id}/date/v1`."
+      },
+      "RescheduleScheduledWorkoutResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "GUID of the scheduled workout that was moved.",
+            "nullable": true,
+            "example": "3fa85f64-5717-4562-b3fc-2c963f66afa6"
+          },
+          "scheduledDate": {
+            "type": "string",
+            "description": "The date the scheduled workout is on after the request.",
+            "format": "date",
+            "example": "2026-12-09"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Response payload for `PATCH /api/webapp/scheduled-workouts/{id}/date/v1`."
+      },
       "ScheduleListResponse": {
         "type": "object",
         "properties": {
@@ -10125,6 +10745,26 @@
         },
         "additionalProperties": false,
         "description": "Response payload for `GET /api/webapp/schedule/list/v1`. Drives the web app's five\r\nrelative-date buckets (yesterday / today / tomorrow / future / past) with cursor-paged\r\npast and future."
+      },
+      "ScheduleWorkoutRequest": {
+        "type": "object",
+        "properties": {
+          "workoutId": {
+            "type": "string",
+            "description": "GUID of the existing workout to schedule. Required.",
+            "nullable": true,
+            "example": "3fa85f64-5717-4562-b3fc-2c963f66afa6"
+          },
+          "scheduledDate": {
+            "type": "string",
+            "description": "The calendar date to schedule the workout on. Required.",
+            "format": "date",
+            "nullable": true,
+            "example": "2026-12-09"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Request body for the web-app \"schedule an existing workout\" endpoints\r\n(`POST /api/webapp/scheduled-workouts/v1` and\r\n`POST /api/webapp/gyms/{gymId}/groups/{groupId}/scheduled-workouts/v1`)."
       },
       "ScheduledWorkoutRequest": {
         "required": [
@@ -10363,6 +11003,12 @@
             "format": "int32",
             "nullable": true,
             "example": 5
+          },
+          "canReschedule": {
+            "type": "boolean",
+            "description": "Whether the caller may move this row to another date. Populated only on the per-group\r\noversight endpoint (`GET /api/gyms/{gymId}/groups/{groupId}/scheduled-workouts`)\r\nand the web-app group scheduling endpoint; null on every other endpoint. The oversight\r\nendpoint is Coach/Admin/Owner only, so the value is `true` on every row it returns.",
+            "nullable": true,
+            "example": true
           }
         },
         "additionalProperties": false,
@@ -11015,7 +11661,8 @@
           "NOT_FOUND",
           "PINNED",
           "MONTH_OUT_OF_RANGE",
-          "INVALID_CURSOR"
+          "INVALID_CURSOR",
+          "FORBIDDEN"
         ],
         "type": "string"
       },
@@ -11830,7 +12477,10 @@
       "WorkoutParseFailureReason": {
         "enum": [
           0,
-          1
+          1,
+          2,
+          3,
+          4
         ],
         "type": "integer",
         "format": "int32"
@@ -12229,10 +12879,16 @@
       "name": "WebApp - Dashboards"
     },
     {
+      "name": "WebApp - Programming"
+    },
+    {
       "name": "WebApp - Quotes"
     },
     {
       "name": "WebApp - Schedule"
+    },
+    {
+      "name": "WebApp - Scheduled Workouts"
     },
     {
       "name": "WebApp - Workouts"

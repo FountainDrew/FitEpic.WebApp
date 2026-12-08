@@ -32,6 +32,12 @@ export const routes: Routes = [
           import('./features/schedule/schedule-page').then((m) => m.SchedulePage),
       },
       {
+        path: 'programming',
+        pathMatch: 'full',
+        loadComponent: () =>
+          import('./features/programming/programming-page').then((m) => m.ProgrammingPage),
+      },
+      {
         path: 'dashboard/weekly-stats/duration',
         pathMatch: 'full',
         loadComponent: () =>

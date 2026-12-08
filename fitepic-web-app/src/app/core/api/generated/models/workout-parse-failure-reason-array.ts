@@ -8,5 +8,8 @@ import { WorkoutParseFailureReason } from './workout-parse-failure-reason';
  */
 export const WORKOUT_PARSE_FAILURE_REASON: WorkoutParseFailureReason[] = [
   0,
-  1
+  1,
+  2,
+  3,
+  4
 ];
