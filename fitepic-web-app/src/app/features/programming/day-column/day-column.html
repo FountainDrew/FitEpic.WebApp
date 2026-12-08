@@ -1,0 +1,79 @@
+<header class="day-header">
+  <div class="day-heading">
+    <span class="day-weekday">{{ weekday() }}</span>
+    <span class="day-date">{{ dayLabel() }}</span>
+    @if (isToday()) {
+      <span class="today-chip">Today</span>
+    }
+  </div>
+  @if (addMenu()) {
+    <button
+      mat-icon-button
+      type="button"
+      class="day-add"
+      [matMenuTriggerFor]="addMenuPanel"
+      [attr.aria-label]="addLabel()"
+      matTooltip="Add a workout"
+    >
+      <mat-icon>add</mat-icon>
+    </button>
+    <mat-menu #addMenuPanel="matMenu" xPosition="before">
+      <button mat-menu-item type="button" (click)="addRequested.emit('create')">
+        <mat-icon>edit_note</mat-icon>
+        <span>Create a workout</span>
+      </button>
+      <button mat-menu-item type="button" (click)="addRequested.emit('pick')">
+        <mat-icon>library_books</mat-icon>
+        <span>{{ pickLabel() }}</span>
+      </button>
+    </mat-menu>
+  } @else {
+    <button
+      mat-icon-button
+      type="button"
+      class="day-add"
+      [attr.aria-label]="addLabel()"
+      matTooltip="Add a workout"
+      (click)="addRequested.emit('ask')"
+    >
+      <mat-icon>add</mat-icon>
+    </button>
+  }
+</header>
+
+<!--
+  Order within a day isn't stored, so the list never re-sorts while dragging;
+  a drop only ever changes which day a card is on.
+-->
+<div
+  class="day-body"
+  cdkDropList
+  cdkDropListSortingDisabled
+  [cdkDropListData]="date()"
+  (cdkDropListDropped)="onDrop($event)"
+>
+  @for (item of items(); track item.id) {
+    <div
+      class="day-card"
+      cdkDrag
+      [cdkDragData]="item"
+      [cdkDragDisabled]="!item.canMove"
+      [cdkDragStartDelay]="dragStartDelay"
+      [class.is-fixed]="!item.canMove"
+    >
+      <div class="day-card-placeholder" *cdkDragPlaceholder></div>
+      @if (item.card; as card) {
+        <app-workout-card [card]="card" />
+      } @else if (item.row; as row) {
+        <app-gym-schedule-card [row]="row" />
+      }
+      @if (item.lockReason; as reason) {
+        <mat-icon class="lock-icon" [matTooltip]="reason" [attr.aria-label]="reason" role="img"
+          >lock</mat-icon
+        >
+      }
+    </div>
+  } @empty {
+    <p class="day-empty">No workouts</p>
+  }
+</div>

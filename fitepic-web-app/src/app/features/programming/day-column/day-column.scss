@@ -1,0 +1,140 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 var(--day-column-width, 300px);
+  width: var(--day-column-width, 300px);
+  min-height: 0;
+  border: 1px solid var(--fe-border);
+  border-radius: 12px;
+  background-color: var(--fe-surface-alt);
+  scroll-snap-align: start;
+}
+
+:host(.is-today) {
+  border-color: var(--fe-accent);
+}
+
+.day-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--fe-border);
+}
+
+.day-add {
+  flex: 0 0 auto;
+  // Keep the header compact: a 32px target instead of the default 48px.
+  --mdc-icon-button-state-layer-size: 32px;
+  --mat-icon-button-state-layer-size: 32px;
+  width: 32px;
+  height: 32px;
+  padding: 4px;
+  margin: -4px -4px -4px 0;
+}
+
+.day-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.day-weekday {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--fe-text-muted);
+}
+
+.day-date {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--fe-text);
+  white-space: nowrap;
+}
+
+:host(.is-past) .day-date {
+  color: var(--fe-text-muted);
+}
+
+.today-chip {
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  background-color: var(--fe-accent);
+  color: var(--fe-accent-contrast);
+}
+
+.day-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1 1 auto;
+  min-height: 80px;
+  padding: 10px;
+  overflow-y: auto;
+}
+
+.day-card {
+  position: relative;
+  flex: 0 0 auto;
+  cursor: grab;
+
+  &.is-fixed {
+    cursor: default;
+  }
+}
+
+// Marks a card that can't be dragged to another day.
+.lock-icon {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  width: 16px;
+  height: 16px;
+  font-size: 16px;
+  color: var(--fe-text-muted);
+}
+
+// ── Drag and drop ────────────────────────────────────────────────────────────
+
+// The column a dragged card would land in.
+.day-body.cdk-drop-list-dragging,
+.day-body.cdk-drop-list-receiving {
+  background-color: color-mix(in srgb, var(--fe-accent) 8%, transparent);
+  border-radius: 0 0 12px 12px;
+}
+
+// Where the card came from, while it is being dragged.
+.day-card-placeholder {
+  height: 72px;
+  border: 2px dashed var(--fe-border);
+  border-radius: 12px;
+  box-sizing: border-box;
+}
+
+// The card under the pointer. CDK moves it to the document body, so these
+// rules reach it through the element's own class rather than the column.
+.day-card.cdk-drag-preview {
+  cursor: grabbing;
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+  opacity: 0.95;
+}
+
+.day-card.cdk-drag-animating {
+  transition: transform 180ms cubic-bezier(0, 0, 0.2, 1);
+}
+
+.day-empty {
+  margin: 8px 0 0;
+  text-align: center;
+  font-size: 13px;
+  color: var(--fe-text-muted);
+}

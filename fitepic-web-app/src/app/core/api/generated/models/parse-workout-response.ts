@@ -32,7 +32,8 @@ export interface ParseWorkoutResponse {
   name?: string | null;
 
   /**
-   * The original workout text exactly as submitted by the caller.
+   * For a text parse, the original workout text exactly as submitted by the caller.
+   * For a picture parse, the workout text as the AI read it from the picture; empty if the AI returned no transcription.
    */
   originalText?: string | null;
 

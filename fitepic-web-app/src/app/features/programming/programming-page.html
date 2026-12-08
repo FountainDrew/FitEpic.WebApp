@@ -1,0 +1,112 @@
+<header class="page-header">
+  <div class="header-text">
+    <h1 class="page-title">Programming</h1>
+    <p class="page-subtitle">{{ subtitle() }}</p>
+  </div>
+  <div class="header-actions">
+    <!-- Only athletes who coach somewhere have a second scope to pick. -->
+    @if (staffGyms().length > 0) {
+      <mat-form-field appearance="outline" class="scope-select" subscriptSizing="dynamic">
+        <mat-label>Schedule</mat-label>
+        <mat-select [ngModel]="scopeValue()" (ngModelChange)="onScopeChange($event)">
+          <mat-option [value]="mySchedule">My schedule</mat-option>
+          @for (gym of staffGyms(); track gym.id) {
+            <mat-option [value]="gym.id">{{ gym.name }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+    }
+    @if (isGymScope()) {
+      <mat-form-field appearance="outline" class="group-select" subscriptSizing="dynamic">
+        <mat-label>Training groups</mat-label>
+        <mat-select
+          multiple
+          [ngModel]="selectedGroupIds()"
+          (ngModelChange)="onGroupsChange($event)"
+          [disabled]="groups().length === 0"
+        >
+          @for (g of groups(); track g.id) {
+            <mat-option [value]="g.id">{{ g.name }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+    }
+    <button mat-stroked-button type="button" [disabled]="loading()" (click)="goToToday()">
+      <mat-icon>today</mat-icon>
+      Today
+    </button>
+  </div>
+</header>
+
+@if (loading()) {
+  <!-- Skeleton board: same column and card shapes as the loaded board. -->
+  <div class="board board-skeleton" aria-hidden="true">
+    @for (_ of skeletonColumns; track $index) {
+      <div class="skeleton-column">
+        <span class="skeleton skeleton-heading"></span>
+        @for (_ of skeletonCards; track $index) {
+          <span class="skeleton skeleton-card"></span>
+        }
+      </div>
+    }
+  </div>
+} @else if (error(); as message) {
+  <div class="board-message" role="alert">
+    <mat-icon>error_outline</mat-icon>
+    <p>{{ message }}</p>
+    <button mat-stroked-button type="button" (click)="retry()">Try again</button>
+  </div>
+} @else if (isGymScope() && groups().length === 0) {
+  <div class="board-message">
+    <mat-icon>groups</mat-icon>
+    <p>This gym has no training groups yet. Create a group before scheduling workouts.</p>
+  </div>
+} @else if (needsGroup()) {
+  <div class="board-message">
+    <mat-icon>groups</mat-icon>
+    <p>Select one or more training groups to see their schedule.</p>
+  </div>
+} @else {
+  <!--
+    One drop-list group for the whole board so a card can go to any day.
+    cdkScrollable lets the board scroll sideways while a card is dragged
+    towards either edge.
+  -->
+  <div
+    #scroller
+    class="board"
+    role="region"
+    aria-label="Programming board"
+    tabindex="0"
+    cdkDropListGroup
+    cdkScrollable
+  >
+    <div #pastSentinel class="edge-sentinel" aria-hidden="true">
+      @if (extendingPast()) {
+        <span class="skeleton edge-skeleton"></span>
+      }
+    </div>
+
+    @for (date of days(); track date) {
+      <app-day-column
+        [attr.data-date]="date"
+        [date]="date"
+        [today]="today()"
+        [items]="itemsFor(date)"
+        [addMenu]="addMenu()"
+        [pickLabel]="pickLabel()"
+        (cardDropped)="onCardDropped($event)"
+        (addRequested)="onAddRequested(date, $event)"
+      />
+    }
+
+    <div #futureSentinel class="edge-sentinel" aria-hidden="true">
+      @if (extendingFuture()) {
+        <span class="skeleton edge-skeleton"></span>
+      }
+    </div>
+  </div>
+}
+
+<app-workout-drawer />
+<app-gym-schedule-drawer />

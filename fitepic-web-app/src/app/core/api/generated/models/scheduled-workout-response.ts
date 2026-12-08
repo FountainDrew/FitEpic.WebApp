@@ -21,6 +21,14 @@ export interface ScheduledWorkoutResponse {
   athleteId?: string | null;
 
   /**
+   * Whether the caller may move this row to another date. Populated only on the per-group
+   * oversight endpoint (`GET /api/gyms/{gymId}/groups/{groupId}/scheduled-workouts`)
+   * and the web-app group scheduling endpoint; null on every other endpoint. The oversight
+   * endpoint is Coach/Admin/Owner only, so the value is `true` on every row it returns.
+   */
+  canReschedule?: boolean | null;
+
+  /**
    * The UTC timestamp when this scheduled workout was first created.
    */
   createdAt?: string;

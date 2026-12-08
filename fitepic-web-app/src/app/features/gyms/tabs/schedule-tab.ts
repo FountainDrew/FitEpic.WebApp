@@ -37,6 +37,8 @@ import {
 } from '../gym-schedule-card/gym-schedule-card';
 import { GymScheduleDrawer } from '../gym-schedule-drawer/gym-schedule-drawer';
 import { GymScheduleDrawerService } from '../gym-schedule-drawer/gym-schedule-drawer.service';
+import { buildGymScheduleRows, loadGymScheduleContext } from '../gym-schedule-data';
+import { addDaysIso, startOfWeekIso } from '../../../core/dates/iso-date';
 
 interface DayGroup {
   date: string;
@@ -109,36 +111,13 @@ export class ScheduleTab implements OnInit {
   protected readonly role = computed(() => this.roleService.forGym(this.gymId()));
   protected readonly canSchedule = computed(() => canProgramWorkouts(this.role()));
 
-  protected readonly visibleRows = computed<GymScheduleCardRow[]>(() => {
-    const workouts = this.workoutsById();
-    const names = this.displayNameByAthleteId();
-    const groupNames = this.groupNameById();
-    return this.scheduled()
-      .filter((s) => !s.isDeleted)
-      .map((s) => {
-        const workout = workouts.get(s.workoutId ?? '') ?? null;
-        const programmedById = s.programmedByAthleteId;
-        // The per-group oversight endpoint projects `LoggedCount` + `GroupSize`
-        // on every row (see contract Q12 — round 4 response). The fields are
-        // nullable to stay forward-compatible with any future endpoint that
-        // doesn't project them; the card hides the chip when either side is
-        // null.
-        const completion =
-          s.loggedCount != null && s.groupSize != null
-            ? { logged: s.loggedCount, total: s.groupSize }
-            : null;
-        return {
-          scheduled: s,
-          workout,
-          workoutName: workout?.name ?? 'Untitled workout',
-          trainingGroupName: s.trainingGroupId
-            ? (groupNames.get(s.trainingGroupId) ?? null)
-            : null,
-          programmedByName: programmedById ? (names.get(programmedById) ?? null) : null,
-          completion,
-        };
-      });
-  });
+  protected readonly visibleRows = computed<GymScheduleCardRow[]>(() =>
+    buildGymScheduleRows(this.scheduled(), {
+      workoutsById: this.workoutsById(),
+      displayNameByAthleteId: this.displayNameByAthleteId(),
+      groupNameById: this.groupNameById(),
+    }),
+  );
 
   protected readonly dayGroups = computed<DayGroup[]>(() => {
     const buckets = new Map<string, GymScheduleCardRow[]>();
@@ -376,34 +355,11 @@ export class ScheduleTab implements OnInit {
     this.loading.set(true);
     this.error.set(null);
     try {
-      const [groups, workouts, members, gym] = await Promise.all([
-        this.gymsService.listGroups(id),
-        this.gymsService.listGymWorkouts(id, { includeArchived: true }),
-        this.gymsService.listMembers(id),
-        this.gymsService.getGym(id),
-      ]);
-      const liveGroups = groups.filter((g) => !g.isDeleted);
+      const ctx = await loadGymScheduleContext(this.gymsService, id);
+      const liveGroups = ctx.groups;
       this.groups.set(liveGroups);
-      this.workoutsById.set(
-        new Map(workouts.filter((w) => w.id).map((w) => [w.id!, w])),
-      );
-      // Build the athlete-id → display-name lookup. Members carry their own
-      // display names. The owner doesn't have a `GymMembership` row but
-      // `GymResponse.OwnerDisplayName` was added in API round 4 (Q13) so we
-      // seed the lookup with the owner too. Athlete-tier callers get
-      // `OwnerAthleteId` / `OwnerDisplayName` redacted to null per the v7 rule
-      // — staff get the populated values, which is who can see this page
-      // anyway since the schedule tab is gated to Coach+.
-      const names = new Map<string, string>();
-      for (const m of members) {
-        if (m.athleteId && m.athleteDisplayName) {
-          names.set(m.athleteId, m.athleteDisplayName);
-        }
-      }
-      if (gym?.ownerAthleteId && gym.ownerDisplayName) {
-        names.set(gym.ownerAthleteId, gym.ownerDisplayName);
-      }
-      this.displayNameByAthleteId.set(names);
+      this.workoutsById.set(ctx.workoutsById);
+      this.displayNameByAthleteId.set(ctx.displayNameByAthleteId);
       // Default to the first group if no selection yet.
       if (this.selectedGroupIds().length === 0 && liveGroups.length > 0 && liveGroups[0].id) {
         this.selectedGroupIds.set([liveGroups[0].id]);
@@ -454,17 +410,4 @@ export class ScheduleTab implements OnInit {
       this.loading.set(false);
     }
   }
-}
-
-function startOfWeekIso(d: Date): string {
-  const day = d.getDay();
-  const offset = (day + 6) % 7;
-  const monday = new Date(d.getFullYear(), d.getMonth(), d.getDate() - offset);
-  return monday.toISOString().slice(0, 10);
-}
-
-function addDaysIso(iso: string, days: number): string {
-  const [y, m, day] = iso.split('-').map(Number);
-  const next = new Date(y, (m ?? 1) - 1, (day ?? 1) + days);
-  return next.toISOString().slice(0, 10);
 }
