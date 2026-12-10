@@ -9,5 +9,8 @@ import { GoalMeasure } from './goal-measure';
 export const GOAL_MEASURE: GoalMeasure[] = [
   'WorkoutDay',
   'WorkoutTime',
-  'ExerciseLoad'
+  'ExerciseLoad',
+  'BodyWeight',
+  'MealLoggingDay',
+  'Custom'
 ];

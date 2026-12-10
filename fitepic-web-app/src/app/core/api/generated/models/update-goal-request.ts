@@ -4,9 +4,15 @@
 
 /**
  * Request body for `PATCH /api/webapp/goals/{id}/v1`. Partial update: omit a field to
- * leave it unchanged. Only an Active goal can be changed, and only these three fields.
+ * leave it unchanged. Only an Active goal can be changed, and only these four fields.
  */
 export interface UpdateGoalRequest {
+
+  /**
+   * The athlete's own note on what the goal is about, up to 500 characters. Omit to leave
+   * unchanged; send `null` or a blank string to remove it; send a value to set.
+   */
+  description?: string;
 
   /**
    * TargetValue goals only: the last day a result can meet the goal. Cannot be earlier
@@ -18,6 +24,7 @@ export interface UpdateGoalRequest {
   /**
    * The athlete's own name for the goal, up to 100 characters. Omit to leave unchanged;
    * send `null` or a blank string to return to the generated name; send a value to set.
+   * A `Custom` goal's name cannot be cleared.
    */
   name?: string;
 

@@ -61,6 +61,7 @@ export type { GymOwnerFlagResponse } from './models/gym-owner-flag-response';
 export type { GymResponse } from './models/gym-response';
 export type { GymRole } from './models/gym-role';
 export type { Int32NullableJsonOptional } from './models/int-32-nullable-json-optional';
+export type { MealCheckInListResponse } from './models/meal-check-in-list-response';
 export type { MeasurementType } from './models/measurement-type';
 export type { MobileAthleteSelfProfileResponse } from './models/mobile-athlete-self-profile-response';
 export type { MonthlyStatsPeriodResponse } from './models/monthly-stats-period-response';
@@ -117,6 +118,10 @@ export type { WeeklyStatsDurationBreakdownItemResponse } from './models/weekly-s
 export type { WeeklyStatsDurationBreakdownResponse } from './models/weekly-stats-duration-breakdown-response';
 export type { WeeklyStatsResponse } from './models/weekly-stats-response';
 export type { WeeklyStatsStreakResponse } from './models/weekly-stats-streak-response';
+export type { WeighInListResponse } from './models/weigh-in-list-response';
+export type { WeighInRequest } from './models/weigh-in-request';
+export type { WeighInResponse } from './models/weigh-in-response';
+export type { WeightUnit } from './models/weight-unit';
 export type { WorkoutCommentResponse } from './models/workout-comment-response';
 export type { WorkoutDeletionCountsResponse } from './models/workout-deletion-counts-response';
 export type { WorkoutDeletionPreviewResponse } from './models/workout-deletion-preview-response';

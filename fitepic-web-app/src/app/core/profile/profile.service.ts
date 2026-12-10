@@ -8,6 +8,7 @@ import { apiWebappAthletesProfileV1Put } from '../api/generated/fn/web-app-athle
 import { apiGymsMeOwnerFlagPut } from '../api/generated/fn/gyms/api-gyms-me-owner-flag-put';
 import { MyAthleteProfileResponse } from '../api/generated/models/my-athlete-profile-response';
 import { UpdateMyAthleteProfileRequest } from '../api/generated/models/update-my-athlete-profile-request';
+import { WeightUnit } from '../api/generated/models/weight-unit';
 
 /**
  * Tri-state per-field semantics on the wire (server contract):
@@ -22,6 +23,8 @@ export interface ProfileUpdate {
   timezone?: string | null;
   /** ISO date `YYYY-MM-DD`. */
   streakAndDayCountStartDate?: string | null;
+  /** Cannot be cleared: omit to leave it unchanged. */
+  weightUnit?: WeightUnit;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -48,6 +51,7 @@ export class ProfileService {
     if ('streakAndDayCountStartDate' in updates) {
       body['streakAndDayCountStartDate'] = updates.streakAndDayCountStartDate;
     }
+    if (updates.weightUnit) body['weightUnit'] = updates.weightUnit;
 
     const res = await firstValueFrom(
       apiWebappAthletesProfileV1Put(this.http, this.config.rootUrl, {

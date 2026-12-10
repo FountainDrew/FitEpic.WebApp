@@ -1,0 +1,100 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--fe-border);
+  border-radius: 12px;
+  background: var(--fe-surface);
+}
+
+.check-in-today {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.check-in-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--fe-text);
+}
+
+.check-in-hint,
+.check-in-footnote {
+  margin: 0;
+  font-size: 13px;
+  color: var(--fe-text-muted);
+}
+
+.check-in-days {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.check-in-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 6px 0;
+  border: 1px solid var(--fe-border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--fe-text);
+  font: inherit;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background: var(--fe-surface-alt);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--fe-accent);
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+}
+
+.check-in-day-weekday {
+  font-size: 11px;
+  color: var(--fe-text-muted);
+}
+
+.check-in-day-mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+
+  mat-icon {
+    width: 18px;
+    height: 18px;
+    font-size: 18px;
+  }
+}
+
+.check-in-day-checked .check-in-day-mark {
+  background: var(--fe-streak-pill-bg);
+  color: var(--fe-streak-pill-text);
+}
+
+.check-in-day-today {
+  border-color: var(--fe-accent);
+}

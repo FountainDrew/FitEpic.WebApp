@@ -8,6 +8,8 @@ import { apiWebappGoalsV1Post } from '../api/generated/fn/web-app-goals/api-weba
 import { apiWebappGoalsIdV1Get } from '../api/generated/fn/web-app-goals/api-webapp-goals-id-v-1-get';
 import { apiWebappGoalsIdV1Patch } from '../api/generated/fn/web-app-goals/api-webapp-goals-id-v-1-patch';
 import { apiWebappGoalsIdV1Delete } from '../api/generated/fn/web-app-goals/api-webapp-goals-id-v-1-delete';
+import { apiWebappGoalsIdCheckInsDateV1Delete } from '../api/generated/fn/web-app-goals/api-webapp-goals-id-check-ins-date-v-1-delete';
+import { apiWebappGoalsIdCheckInsDateV1Put } from '../api/generated/fn/web-app-goals/api-webapp-goals-id-check-ins-date-v-1-put';
 import { apiWebappGoalsIdEndV1Post } from '../api/generated/fn/web-app-goals/api-webapp-goals-id-end-v-1-post';
 import { apiWebappGoalsIdRestartV1Post } from '../api/generated/fn/web-app-goals/api-webapp-goals-id-restart-v-1-post';
 import { CreateGoalRequest } from '../api/generated/models/create-goal-request';
@@ -46,7 +48,7 @@ export class GoalsService {
     return res.body;
   }
 
-  /** Changes the name, the number of periods or the end date. Omitted fields are left alone. */
+  /** Changes the name, the description, the number of periods or the end date. Omitted fields are left alone. */
   async update(id: string, body: UpdateGoalRequest): Promise<GoalDetailResponse> {
     const res = await firstValueFrom(
       apiWebappGoalsIdV1Patch(this.http, this.config.rootUrl, { id, body }),
@@ -66,6 +68,22 @@ export class GoalsService {
   async restart(id: string): Promise<GoalDetailResponse> {
     const res = await firstValueFrom(
       apiWebappGoalsIdRestartV1Post(this.http, this.config.rootUrl, { id }),
+    );
+    return res.body;
+  }
+
+  /** Checks a custom goal in for an ISO date and returns the goal as it then stands. */
+  async checkIn(id: string, date: string): Promise<GoalDetailResponse> {
+    const res = await firstValueFrom(
+      apiWebappGoalsIdCheckInsDateV1Put(this.http, this.config.rootUrl, { id, date }),
+    );
+    return res.body;
+  }
+
+  /** Undoes a custom goal's check-in for an ISO date and returns the goal as it then stands. */
+  async undoCheckIn(id: string, date: string): Promise<GoalDetailResponse> {
+    const res = await firstValueFrom(
+      apiWebappGoalsIdCheckInsDateV1Delete(this.http, this.config.rootUrl, { id, date }),
     );
     return res.body;
   }

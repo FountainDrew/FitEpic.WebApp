@@ -1,0 +1,58 @@
+<div class="check-in-today">
+  <div class="check-in-today-text">
+    <h3 class="check-in-title">{{ heading() }}</h3>
+    <p class="check-in-hint">{{ todayChecked() ? 'Today is checked in.' : prompt() }}</p>
+  </div>
+  @if (todayChecked()) {
+    <button
+      mat-stroked-button
+      type="button"
+      [disabled]="todaySaving()"
+      (click)="toggled.emit(today())"
+    >
+      <mat-icon>undo</mat-icon>
+      Undo today
+    </button>
+  } @else {
+    <button
+      mat-flat-button
+      color="primary"
+      type="button"
+      [disabled]="todaySaving()"
+      (click)="toggled.emit(today())"
+    >
+      <mat-icon>check</mat-icon>
+      {{ todayAction() }}
+    </button>
+  }
+</div>
+
+<ol class="check-in-days">
+  @for (day of days(); track day.date) {
+    <li>
+      <button
+        class="check-in-day"
+        type="button"
+        [class.check-in-day-checked]="day.checked"
+        [class.check-in-day-today]="day.isToday"
+        [disabled]="saving().has(day.date)"
+        [attr.aria-pressed]="day.checked"
+        [attr.aria-label]="day.label"
+        [title]="day.label"
+        (click)="toggled.emit(day.date)"
+      >
+        <span class="check-in-day-weekday">{{ day.weekday }}</span>
+        <span class="check-in-day-mark">
+          @if (day.checked) {
+            <mat-icon aria-hidden="true">check</mat-icon>
+          } @else {
+            {{ day.dayOfMonth }}
+          }
+        </span>
+      </button>
+    </li>
+  }
+</ol>
+<p class="check-in-footnote">
+  Tap a day to check it in or undo it. Earlier days can no longer be changed.
+</p>

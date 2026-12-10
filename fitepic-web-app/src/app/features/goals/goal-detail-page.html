@@ -47,6 +47,9 @@
           <p class="page-subtitle">{{ r }}</p>
         }
         <p class="page-subtitle">{{ dates() }}</p>
+        @if (g.description; as text) {
+          <p class="goal-description">{{ text }}</p>
+        }
       </div>
       <div class="page-header-actions">
         @if (isActive()) {
@@ -99,6 +102,19 @@
       </mat-card>
     }
 
+    @if (isMeals() && isActive()) {
+      <app-meal-check-in class="meal-check-in" (changed)="refresh()" />
+    }
+
+    @if (isCustom() && isActive()) {
+      <app-goal-check-in
+        class="meal-check-in"
+        [goal]="g"
+        (updated)="onCheckInSaved($event)"
+        (ended)="refresh()"
+      />
+    }
+
     <mat-card class="progress-card">
       <mat-card-content>
         <div class="progress-headline">{{ progress() }}</div>
@@ -138,9 +154,23 @@
       <mat-card class="section-card">
         <mat-card-content>
           <div class="section-header">
-            <h2 class="section-title">Results</h2>
+            <h2 class="section-title">{{ isBodyWeight() ? 'Weigh-ins' : 'Results' }}</h2>
             <span class="section-meta">Since {{ formatDate(g.startDate) }}</span>
+            @if (isBodyWeight()) {
+              <a class="section-action" mat-stroked-button routerLink="/weight">
+                <mat-icon>monitor_weight</mat-icon>
+                {{ isActive() ? 'Log weight' : 'All weigh-ins' }}
+              </a>
+            }
           </div>
+          @if (weightPoints().length > 0) {
+            <app-weight-trend-chart
+              class="weight-chart"
+              [points]="weightPoints()"
+              [target]="g.targetValue ?? null"
+              [unit]="weightUnitText()"
+            />
+          }
           @if (resultRows().length === 0) {
             <p class="results-empty">{{ resultsHint() }}</p>
           } @else {
@@ -173,7 +203,9 @@
         <mat-card-content>
           <div class="section-header">
             <h2 class="section-title">Day by day</h2>
-            <span class="section-meta">{{ daysDone() }} of {{ days().length }} days worked out</span>
+            <span class="section-meta">
+              {{ daysDone() }} of {{ days().length }} days {{ checksIn() ? 'checked in' : 'worked out' }}
+            </span>
           </div>
           <ol class="day-grid">
             @for (day of days(); track day.date) {
@@ -192,7 +224,9 @@
             }
           </ol>
           <ul class="legend" aria-hidden="true">
-            <li><span class="day day-done legend-swatch"></span>Worked out</li>
+            <li>
+              <span class="day day-done legend-swatch"></span>{{ doneLegend() }}
+            </li>
             <li><span class="day day-missed legend-swatch"></span>Streak broken</li>
             <li><span class="day day-today legend-swatch"></span>Today</li>
             <li><span class="day day-future legend-swatch"></span>Still to come</li>

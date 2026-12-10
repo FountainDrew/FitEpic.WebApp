@@ -63,6 +63,15 @@
   color: var(--fe-text-muted);
 }
 
+.goal-description {
+  max-width: 70ch;
+  margin: 8px 0 0;
+  font-size: 14px;
+  color: var(--fe-text);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
 .page-header-actions {
   display: flex;
   flex-wrap: wrap;
@@ -406,4 +415,17 @@ mat-card {
   .value-stats {
     grid-template-columns: 1fr;
   }
+}
+
+.section-action {
+  margin-left: auto;
+}
+
+.weight-chart {
+  margin-bottom: 16px;
+}
+
+.meal-check-in {
+  display: block;
+  margin-bottom: 16px;
 }

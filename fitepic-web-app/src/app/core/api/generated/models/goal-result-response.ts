@@ -8,7 +8,7 @@
 export interface GoalResultResponse {
 
   /**
-   * The day of the result: the scheduled date of the workout it was logged on.
+   * The day of the result: the scheduled date of the workout it was logged on, or the date of the weigh-in.
    */
   date: string;
 
@@ -18,18 +18,18 @@ export interface GoalResultResponse {
   meetsTarget: boolean;
 
   /**
-   * `ExerciseLoad` goals: the reps in the set. Null for a `WorkoutTime` goal.
+   * `ExerciseLoad` goals: the reps in the set. Null for every other goal.
    */
   reps?: number | null;
 
   /**
-   * The scheduled workout the result was logged on. Null if it is not known.
+   * The scheduled workout the result was logged on. Null if it is not known, and null for a `BodyWeight` goal.
    */
   scheduledWorkoutId?: string | null;
 
   /**
    * The result, in the same unit as the goal's target: seconds for `WorkoutTime`,
-   * pounds for `ExerciseLoad`.
+   * pounds for `ExerciseLoad`, the goal's `unit` for `BodyWeight`.
    */
   value: number;
 }

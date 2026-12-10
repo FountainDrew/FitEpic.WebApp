@@ -1,0 +1,146 @@
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 12px;
+  color: var(--fe-text-muted);
+  font-size: 14px;
+  text-decoration: none;
+
+  mat-icon {
+    width: 18px;
+    height: 18px;
+    font-size: 18px;
+  }
+
+  &:hover {
+    color: var(--fe-text);
+  }
+}
+
+.page-header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 24px;
+}
+
+.page-title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 500;
+  color: var(--fe-text);
+}
+
+.page-subtitle {
+  margin: 0;
+  font-size: 14px;
+  color: var(--fe-text-muted);
+
+  a {
+    color: var(--fe-accent);
+  }
+}
+
+.weight-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 760px;
+}
+
+.section-title {
+  margin: 0 0 12px;
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--fe-text);
+}
+
+.entry-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px;
+
+  mat-form-field {
+    flex: 1 1 180px;
+  }
+
+  button {
+    // Lines the button up with the outlined fields beside it.
+    height: 56px;
+  }
+}
+
+.field-error {
+  color: var(--fe-danger);
+}
+
+.message-card p {
+  margin: 0;
+  color: var(--fe-text-muted);
+}
+
+.entry-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.entry-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(72px, auto) auto;
+  align-items: center;
+  gap: 16px;
+  padding: 4px 0;
+  border-top: 1px solid var(--fe-border);
+
+  &:first-child {
+    border-top: 0;
+  }
+}
+
+.entry-date {
+  font-size: 14px;
+}
+
+.entry-weight {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.entry-change {
+  font-size: 13px;
+  color: var(--fe-text-muted);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.entry-actions {
+  display: flex;
+}
+
+.skeleton-form {
+  height: 104px;
+  border-radius: 12px;
+}
+
+.skeleton-chart {
+  height: 260px;
+  border-radius: 12px;
+}
+
+.skeleton-row {
+  height: 48px;
+  border-radius: 8px;
+}
+
+@media (max-width: 520px) {
+  .entry-row {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+
+  .entry-change {
+    display: none;
+  }
+}

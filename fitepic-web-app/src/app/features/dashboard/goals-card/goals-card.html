@@ -32,13 +32,44 @@
       </div>
     } @else if (shown().length === 0) {
       <div class="goals-card-message">
-        No active goals. Set one to track a streak or a weekly routine.
+        No active goals. Set one to track a streak, a routine or a target.
         <a mat-button color="primary" routerLink="/goals">Set a goal</a>
       </div>
     } @else {
+      @if (hasMealGoal()) {
+        <app-meal-check-in class="goals-card-meals" (changed)="reload()" />
+      }
       <div class="goals-card-grid">
         @for (goal of shown(); track goal.id) {
-          <app-goal-card [goal]="goal" />
+          <div class="goals-card-item">
+            <app-goal-card [goal]="goal" />
+            @if (goal.measure === 'Custom' && goal.earliestCheckInDate) {
+              @if (goal.checkedInToday) {
+                <button
+                  mat-stroked-button
+                  type="button"
+                  [disabled]="savingIds().has(goal.id)"
+                  [attr.aria-label]="'Undo today\'s check-in for ' + goal.name"
+                  (click)="toggleCheckIn(goal)"
+                >
+                  <mat-icon>undo</mat-icon>
+                  Checked in today · Undo
+                </button>
+              } @else {
+                <button
+                  mat-flat-button
+                  color="primary"
+                  type="button"
+                  [disabled]="savingIds().has(goal.id)"
+                  [attr.aria-label]="'Check in today for ' + goal.name"
+                  (click)="toggleCheckIn(goal)"
+                >
+                  <mat-icon>check</mat-icon>
+                  Check in today
+                </button>
+              }
+            }
+          </div>
         }
       </div>
     }

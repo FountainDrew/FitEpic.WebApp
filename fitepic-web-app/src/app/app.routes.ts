@@ -65,6 +65,11 @@ export const routes: Routes = [
           import('./features/goals/goal-detail-page').then((m) => m.GoalDetailPage),
       },
       {
+        path: 'weight',
+        pathMatch: 'full',
+        loadComponent: () => import('./features/weight/weight-page').then((m) => m.WeightPage),
+      },
+      {
         path: 'profile',
         pathMatch: 'full',
         redirectTo: 'settings',

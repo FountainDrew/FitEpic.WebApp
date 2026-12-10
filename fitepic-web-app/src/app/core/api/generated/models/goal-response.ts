@@ -7,6 +7,7 @@ import { GoalPeriod } from '../models/goal-period';
 import { GoalProgressResponse } from '../models/goal-progress-response';
 import { GoalRule } from '../models/goal-rule';
 import { GoalStatus } from '../models/goal-status';
+import { WeightUnit } from '../models/weight-unit';
 
 /**
  * An athlete goal with its current progress.
@@ -26,11 +27,32 @@ export interface GoalResponse {
   canStillBeMet: boolean;
 
   /**
+   * `Custom` goals only: whether the athlete has checked in on the goal for today.
+   *             Null for every other goal.
+   */
+  checkedInToday?: boolean | null;
+
+  /**
+   * The athlete's own note on what the goal is about. Null when they gave none.
+   */
+  description?: string | null;
+
+  /**
    * TargetValue goals: which side of FitEpic.Api.Models.WebApp.Response.GoalResponse.TargetValue a result must fall on.
-   * `AtMost` for `WorkoutTime`, `AtLeast` for `ExerciseLoad`. Null for a
-   * Streak or Frequency goal.
+   * `AtMost` for `WorkoutTime`, `AtLeast` for `ExerciseLoad`. For
+   * `BodyWeight` it is `AtMost` when the target was below the athlete's weight
+   * when the goal was created, and `AtLeast` when it was above. Null for a Streak or
+   * Frequency goal.
    */
   direction?: GoalDirection | null;
+
+  /**
+   * `Custom` goals only: the first date a check-in can still be made or undone for,
+   *             which is the later of the goal's start date and 7 days before today. Check-ins can be
+   *             changed from this date to today. Null for every other goal, and for a custom goal that
+   *             has ended or has not started yet.
+   */
+  earliestCheckInDate?: string | null;
 
   /**
    * The last day the goal covers. For a Streak goal this is the start date plus the target
@@ -131,10 +153,18 @@ export interface GoalResponse {
   targetReps?: number | null;
 
   /**
-   * TargetValue goals: the target, in seconds for `WorkoutTime` and in pounds for
-   * `ExerciseLoad`. Null for a Streak or Frequency goal.
+   * TargetValue goals: the target, in seconds for `WorkoutTime`, in pounds for
+   * `ExerciseLoad`, and in FitEpic.Api.Models.WebApp.Response.GoalResponse.Unit for `BodyWeight`. Null for a Streak
+   * or Frequency goal.
    */
   targetValue?: number | null;
+
+  /**
+   * `BodyWeight` goals: the unit chosen on the athlete's profile. The goal's
+   *             FitEpic.Api.Models.WebApp.Response.GoalResponse.TargetValue, the weights in its progress and its results are all in this
+   *             unit, rounded to one decimal place. Null for every other goal.
+   */
+  unit?: WeightUnit | null;
 
   /**
    * `WorkoutTime` goals: the ID of the workout the goal is measured on. Null for every other goal.

@@ -10,6 +10,7 @@ import { addDaysIso, parseIsoDate, toIsoDate } from '../dates/iso-date';
 export const MIN_STREAK_DAYS = 2;
 export const MAX_STREAK_DAYS = 365;
 export const MAX_GOAL_NAME_LENGTH = 100;
+export const MAX_GOAL_DESCRIPTION_LENGTH = 500;
 
 /** Longest target a workout-time goal may have, in seconds (24 hours). */
 export const MAX_WORKOUT_TIME_SECONDS = 24 * 60 * 60;

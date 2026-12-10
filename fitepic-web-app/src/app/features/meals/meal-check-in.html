@@ -1,0 +1,25 @@
+@if (loading()) {
+  <section class="meal-box" aria-label="Meal logging">
+    <span class="skeleton skeleton-strip" aria-hidden="true"></span>
+  </section>
+} @else if (error()) {
+  <section class="meal-box" aria-label="Meal logging">
+    <p class="meal-message">
+      Could not load your meal check-ins.
+      <button mat-button color="primary" type="button" (click)="retry()">Retry</button>
+    </p>
+  </section>
+} @else if (today(); as todayIso) {
+  <app-day-check-in
+    heading="Meal logging"
+    prompt="Check in once you have logged your meals for the day."
+    todayAction="I logged my meals today"
+    checkedText="meals logged"
+    uncheckedText="not logged"
+    [today]="todayIso"
+    [earliest]="earliest() ?? todayIso"
+    [checked]="checked()"
+    [saving]="saving()"
+    (toggled)="toggle($event)"
+  />
+}

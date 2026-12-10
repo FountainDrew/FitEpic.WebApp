@@ -14,6 +14,7 @@ import { GoalDetailResponse } from '../../core/api/generated/models/goal-detail-
 import { createPendingAction } from '../../core/async/pending-action';
 import { isoDateRange } from '../../core/dates/iso-date';
 import {
+  checksIn,
   formatDate,
   formatDateRange,
   formatGoalValue,
@@ -30,9 +31,13 @@ import {
 } from '../../core/goals/goal-display';
 import { GoalsService } from '../../core/goals/goals.service';
 import { ProfileService } from '../../core/profile/profile.service';
+import { unitLabel } from '../../core/weight/weight-display';
+import { MealCheckIn } from '../meals/meal-check-in';
+import { WeightTrendChart } from '../weight/weight-trend-chart';
 import { ConfirmActionDialog, ConfirmActionDialogData } from '../gyms/confirm-action-dialog';
 
 import { GoalCard } from './goal-card/goal-card';
+import { GoalCheckIn } from './goal-check-in/goal-check-in';
 import { GoalEditDialog, GoalEditDialogData } from './goal-edit-dialog';
 import { recoverGoalTimezone } from './goal-timezone';
 
@@ -70,7 +75,16 @@ interface ResultRow {
 
 @Component({
   selector: 'app-goal-detail-page',
-  imports: [RouterLink, MatButtonModule, MatCardModule, MatIconModule, GoalCard],
+  imports: [
+    RouterLink,
+    MatButtonModule,
+    MatCardModule,
+    MatIconModule,
+    GoalCard,
+    GoalCheckIn,
+    MealCheckIn,
+    WeightTrendChart,
+  ],
   templateUrl: './goal-detail-page.html',
   styleUrl: './goal-detail-page.scss',
 })
@@ -112,6 +126,16 @@ export class GoalDetailPage {
   /** Active, but the rule can no longer be satisfied: the athlete has to choose what happens next. */
   protected readonly isBlocked = computed(() => this.isActive() && !this.goal()!.canStillBeMet);
   protected readonly isStreak = computed(() => this.goal()?.rule === 'Streak');
+  /** A goal that counts meal check-in days instead of workout days. */
+  protected readonly isMeals = computed(() => this.goal()?.measure === 'MealLoggingDay');
+  /** A goal the athlete named and checks in on themselves. */
+  protected readonly isCustom = computed(() => this.goal()?.measure === 'Custom');
+  /** Whether the goal's days are check-ins, not logged workouts. */
+  protected readonly checksIn = computed(() => checksIn(this.goal()?.measure));
+  protected readonly doneLegend = computed(() => {
+    if (this.isMeals()) return 'Meals logged';
+    return this.isCustom() ? 'Checked in' : 'Worked out';
+  });
   /** A workout-time or exercise-load goal: met by one result, with no days or periods to show. */
   protected readonly isTargetValue = computed(() => {
     const g = this.goal();
@@ -124,7 +148,26 @@ export class GoalDetailPage {
     if (!g || !isTargetValueGoal(g)) return [];
     const p = g.progress;
     const show = (value: number | null | undefined): string =>
-      value != null ? formatGoalValue(g.measure, value) : '–';
+      value != null ? formatGoalValue(g.measure, value, g.unit) : '–';
+    if (g.measure === 'BodyWeight') {
+      return [
+        {
+          label: 'Starting weight',
+          value: show(p.baselineValue),
+          note: p.baselineValue != null ? null : 'No weigh-in yet',
+        },
+        {
+          label: 'Current weight',
+          value: show(p.bestValue),
+          note: p.bestOn ? formatDate(p.bestOn) : 'No weigh-in yet',
+        },
+        {
+          label: 'Target',
+          value: show(g.targetValue),
+          note: g.direction === 'AtLeast' ? 'or more' : 'or less',
+        },
+      ];
+    }
     const reps = g.targetReps ? (g.targetReps === 1 ? 'for 1 rep' : `for ${g.targetReps} reps`) : null;
     return [
       {
@@ -157,15 +200,26 @@ export class GoalDetailPage {
         value:
           g.measure === 'ExerciseLoad' && r.reps != null
             ? `${formatGoalValue(g.measure, r.value)} × ${r.reps}`
-            : formatGoalValue(g.measure, r.value),
+            : formatGoalValue(g.measure, r.value, g.unit),
         meetsTarget: r.meetsTarget,
         scheduledWorkoutId: r.scheduledWorkoutId ?? null,
       }));
   });
 
+  protected readonly isBodyWeight = computed(() => this.goal()?.measure === 'BodyWeight');
+
+  /** A body-weight goal's weigh-ins since its start date, for the trend chart. */
+  protected readonly weightPoints = computed(() => {
+    const g = this.goal();
+    if (!g || g.measure !== 'BodyWeight') return [];
+    return (g.results ?? []).map((r) => ({ date: r.date, value: r.value }));
+  });
+  protected readonly weightUnitText = computed(() => unitLabel(this.goal()?.unit));
+
   protected readonly resultsHint = computed(() => {
     const g = this.goal();
     if (!g) return '';
+    if (g.measure === 'BodyWeight') return 'Log a weigh-in and it will show here.';
     return g.measure === 'WorkoutTime'
       ? `Log a time for ${g.workoutName?.trim() || 'the workout'} and it will show here.`
       : `Log a set of ${g.exerciseName?.trim() || 'the exercise'} with weight and reps and it will show here.`;
@@ -201,7 +255,8 @@ export class GoalDetailPage {
       else if (date > lastCounted) state = 'future';
       else if (date === asOf && g.status === 'Active') state = 'today';
       else state = 'empty';
-      return { date, state, title: `${formatWeekdayDate(date)}: ${DAY_STATE_TEXT[state]}` };
+      const text = dayStateText(g.measure)[state];
+      return { date, state, title: `${formatWeekdayDate(date)}: ${text}` };
     });
   });
 
@@ -240,6 +295,20 @@ export class GoalDetailPage {
 
   protected async retry(): Promise<void> {
     await this.load();
+  }
+
+  /** Something the goal counts changed: re-read it without swapping in the skeleton. */
+  protected async refresh(): Promise<void> {
+    await this.load(true);
+  }
+
+  /** A custom goal's check-in was saved; the API sent back the goal as it now stands. */
+  protected onCheckInSaved(goal: GoalDetailResponse): void {
+    if (goal.id !== this.goalId) return;
+    this.goal.set(goal);
+    if (goal.status === 'Achieved') {
+      this.snackBar.open('Goal achieved!', 'Dismiss', { duration: 4000 });
+    }
   }
 
   protected formatDate(iso: string): string {
@@ -376,6 +445,24 @@ export class GoalDetailPage {
       if (id === this.goalId) this.loading.set(false);
     }
   }
+}
+
+const CHECK_IN_DAY_STATE_TEXT: Record<DayState, string> = {
+  done: 'checked in',
+  missed: 'no check-in, streak broken',
+  empty: 'no check-in',
+  today: 'no check-in yet',
+  future: 'still to come',
+};
+
+const MEAL_DAY_STATE_TEXT: Record<DayState, string> = {
+  ...CHECK_IN_DAY_STATE_TEXT,
+  done: 'meals logged',
+};
+
+function dayStateText(measure: GoalDetailResponse['measure']): Record<DayState, string> {
+  if (measure === 'MealLoggingDay') return MEAL_DAY_STATE_TEXT;
+  return measure === 'Custom' ? CHECK_IN_DAY_STATE_TEXT : DAY_STATE_TEXT;
 }
 
 const DAY_STATE_TEXT: Record<DayState, string> = {

@@ -18,15 +18,18 @@ import { GoalDetailResponse } from '../../core/api/generated/models/goal-detail-
 import { GoalMeasure } from '../../core/api/generated/models/goal-measure';
 import { GoalPeriod } from '../../core/api/generated/models/goal-period';
 import { GoalRule } from '../../core/api/generated/models/goal-rule';
+import { WeightUnit } from '../../core/api/generated/models/weight-unit';
 import { createPendingAction } from '../../core/async/pending-action';
 import { parseIsoDate, toIsoDate } from '../../core/dates/iso-date';
 import {
+  countsDays,
   formatWeekdayDate,
   periodLabel,
   periodNoun,
   ruleSentence,
 } from '../../core/goals/goal-display';
 import {
+  MAX_GOAL_DESCRIPTION_LENGTH,
   MAX_GOAL_NAME_LENGTH,
   MAX_LOAD_LBS,
   MAX_STREAK_DAYS,
@@ -43,6 +46,8 @@ import {
   streakEndIso,
 } from '../../core/goals/goal-rules';
 import { GoalsService, getGoalFieldErrors } from '../../core/goals/goals.service';
+import { WeighInsService } from '../../core/weight/weigh-ins.service';
+import { formatBodyWeight, unitLabel, weightError } from '../../core/weight/weight-display';
 import { StandardExercisesService } from '../../core/workouts/standard-exercises.service';
 import { WorkoutsService } from '../../core/workouts/workouts.service';
 
@@ -65,6 +70,7 @@ const MAX_OPTIONS = 50;
 /** Fields the dialog has an input for; an API error on any other field is shown as a general message. */
 const FIELDS = [
   'name',
+  'description',
   'startDate',
   'endDate',
   'targetDays',
@@ -107,11 +113,13 @@ export class GoalEditorDialog {
   private readonly goals = inject(GoalsService);
   private readonly workoutsService = inject(WorkoutsService);
   private readonly exerciseCatalog = inject(StandardExercisesService);
+  private readonly weighIns = inject(WeighInsService);
 
   private readonly saveAction = createPendingAction<void>();
   protected readonly saving = this.saveAction.pending;
 
   protected readonly nameMax = MAX_GOAL_NAME_LENGTH;
+  protected readonly descriptionMax = MAX_GOAL_DESCRIPTION_LENGTH;
   protected readonly minStreakDays = MIN_STREAK_DAYS;
   protected readonly maxStreakDays = MAX_STREAK_DAYS;
   protected readonly maxLoad = MAX_LOAD_LBS;
@@ -135,10 +143,31 @@ export class GoalEditorDialog {
   /** What the goal measures: the first choice in the dialog. */
   protected readonly measure = signal<GoalMeasure>('WorkoutDay');
   protected readonly name = signal('');
+  protected readonly description = signal('');
 
-  // ---- Workout days ----
+  // ---- Workout days, meal logging and custom check-ins ----
 
-  /** Streak or frequency. Only meaningful while the measure is workout days. */
+  /** Whether the goal counts days, and so takes the streak and frequency fields. */
+  protected readonly dayGoal = computed(() => countsDays(this.measure()));
+  /** A goal the athlete names and checks in on themselves. */
+  protected readonly isCustom = computed(() => this.measure() === 'Custom');
+  /** What the athlete does on a day that counts, to start the rule's explanation. */
+  protected readonly dayPhrase = computed(() => {
+    switch (this.measure()) {
+      case 'MealLoggingDay':
+        return 'Check in your meals';
+      case 'Custom':
+        return 'Check in';
+      default:
+        return 'Work out';
+    }
+  });
+  /** Which block of fields to show: day goals share one. */
+  protected readonly panel = computed<GoalMeasure>(() =>
+    this.dayGoal() ? 'WorkoutDay' : this.measure(),
+  );
+
+  /** Streak or frequency. Only meaningful while the goal counts days. */
   protected readonly dayRule = signal<GoalRule>('Streak');
 
   // Number inputs emit a number, or null when empty or not a number.
@@ -172,11 +201,35 @@ export class GoalEditorDialog {
   protected readonly loadLbs = signal<number | null>(null);
   protected readonly loadReps = signal<number | null>(1);
 
+  // ---- Body weight ----
+
+  /** False until the athlete's weigh-ins have been read. */
+  private readonly weightLoaded = signal(false);
+  protected readonly weightLoading = signal(false);
+  protected readonly weightLoadError = signal(false);
+  protected readonly weightUnit = signal<WeightUnit>('Pounds');
+  /** The athlete's most recent weigh-in, or null when they have none. */
+  protected readonly latestWeight = signal<number | null>(null);
+  /** Asked for only when the athlete has no weigh-in: a body-weight goal needs a starting point. */
+  protected readonly todayWeight = signal<number | null>(null);
+  protected readonly targetWeight = signal<number | null>(null);
+
+  protected readonly weightUnitText = computed(() => unitLabel(this.weightUnit()));
+  protected readonly needsWeighIn = computed(
+    () => this.weightLoaded() && this.latestWeight() === null,
+  );
+  /** Where the athlete is starting from: their latest weigh-in, or the weight typed for today. */
+  private readonly startingWeight = computed(() => this.latestWeight() ?? this.todayWeight());
+  protected readonly latestWeightText = computed(() => {
+    const latest = this.latestWeight();
+    return latest === null ? null : formatBodyWeight(latest, this.weightUnit());
+  });
+
   private readonly serverErrors = signal<Record<string, string>>({});
   protected readonly generalError = signal<string | null>(null);
 
   protected readonly rule = computed<GoalRule>(() =>
-    this.measure() === 'WorkoutDay' ? this.dayRule() : 'TargetValue',
+    this.dayGoal() ? this.dayRule() : 'TargetValue',
   );
 
   protected readonly periodWord = computed(() => periodNoun(this.period()));
@@ -226,6 +279,8 @@ export class GoalEditorDialog {
     const errors: Record<string, string> = {};
     if (this.name().trim().length > MAX_GOAL_NAME_LENGTH) {
       errors['name'] = `Use ${MAX_GOAL_NAME_LENGTH} characters or fewer.`;
+    } else if (this.isCustom() && !this.name().trim()) {
+      errors['name'] = 'Give the goal a name.';
     }
 
     switch (this.rule()) {
@@ -246,6 +301,11 @@ export class GoalEditorDialog {
     ...this.clientErrors(),
   }));
 
+  /** The name message to show. A custom goal's empty name is prompted for by the hint instead. */
+  protected readonly nameError = computed(() =>
+    this.isCustom() && !this.name().trim() ? null : (this.errors()['name'] ?? null),
+  );
+
   protected readonly canSave = computed(
     () => Object.keys(this.clientErrors()).length === 0 && !this.saving(),
   );
@@ -254,17 +314,22 @@ export class GoalEditorDialog {
   private readonly request = computed<CreateGoalRequest | null>(() => {
     if (Object.keys(this.clientErrors()).length > 0) return null;
     const name = this.name().trim() || null;
+    const description = this.description().trim() || null;
     const measure = this.measure();
 
-    if (measure === 'WorkoutTime' || measure === 'ExerciseLoad') {
+    if (!countsDays(measure)) {
       const end = this.targetEnd();
       const common = {
         measure,
         rule: 'TargetValue' as const,
         name,
+        description,
         startDate: toIsoDate(this.targetStart()!),
         endDate: end ? toIsoDate(end) : null,
       };
+      if (measure === 'BodyWeight') {
+        return { ...common, targetValue: this.targetWeight(), targetUnit: this.weightUnit() };
+      }
       return measure === 'WorkoutTime'
         ? {
             ...common,
@@ -284,6 +349,7 @@ export class GoalEditorDialog {
         measure,
         rule: 'Streak',
         name,
+        description,
         startDate: toIsoDate(this.streakStart()!),
         targetDays: this.streakDays(),
       };
@@ -293,6 +359,7 @@ export class GoalEditorDialog {
       measure,
       rule: 'Frequency',
       name,
+      description,
       startDate: this.periodStart(),
       period: this.period(),
       periodCount: this.periodCount(),
@@ -307,6 +374,7 @@ export class GoalEditorDialog {
     if (!req) return null;
     const sentence = ruleSentence({
       ...req,
+      unit: req.targetUnit,
       workoutName: this.selectedWorkout()?.name,
       exerciseName: this.selectedExercise()?.name,
     });
@@ -320,9 +388,11 @@ export class GoalEditorDialog {
           ? `From ${start}, by ${formatWeekdayDate(req.endDate)}.`
           : `From ${start}, with no end date.`,
         note:
-          req.startDate < this.today
-            ? 'Results you have already logged since the start date count.'
-            : 'Results from before the start date are shown as your starting point.',
+          req.measure === 'BodyWeight'
+            ? this.bodyWeightNote()
+            : req.startDate < this.today
+              ? 'Results you have already logged since the start date count.'
+              : 'Results from before the start date are shown as your starting point.',
       };
     }
 
@@ -333,15 +403,14 @@ export class GoalEditorDialog {
     return {
       sentence,
       dates: `From ${start} to ${formatWeekdayDate(end)}.`,
-      note:
-        req.startDate < this.today
-          ? 'Workouts you have already logged since the start date count.'
-          : null,
+      note: this.dayGoalNote(req),
     };
   });
 
-  /** The name the goal gets when the name field is left empty. */
-  protected readonly generatedName = computed(() => this.summary()?.sentence ?? '');
+  /** The name field's placeholder: an example for a custom goal, otherwise the name it gets when left empty. */
+  protected readonly namePlaceholder = computed(() =>
+    this.isCustom() ? 'For example: Stretch before bed' : (this.summary()?.sentence ?? ''),
+  );
 
   /** Shows a picked option's name in its autocomplete input. */
   protected readonly optionName = (value: PickOption | string | null): string =>
@@ -352,6 +421,7 @@ export class GoalEditorDialog {
     this.clearServerErrors();
     if (measure === 'WorkoutTime') void this.loadWorkouts();
     if (measure === 'ExerciseLoad') void this.loadExercises();
+    if (measure === 'BodyWeight') void this.loadWeighIns();
   }
 
   protected setDayRule(rule: GoalRule): void {
@@ -410,6 +480,11 @@ export class GoalEditorDialog {
     await this.saveAction.run(async () => {
       this.clearServerErrors();
       try {
+        if (body.measure === 'BodyWeight' && this.needsWeighIn()) {
+          // The goal is measured from a weigh-in, so today's weight is recorded first.
+          const saved = await this.weighIns.save(this.today, this.todayWeight()!, this.weightUnit());
+          this.latestWeight.set(saved.weight);
+        }
         this.dialogRef.close(await this.goals.create(body));
       } catch (err) {
         const fieldErrors = getGoalFieldErrors(err);
@@ -425,6 +500,19 @@ export class GoalEditorDialog {
         }
       }
     });
+  }
+
+  /** What a day-counting goal counts from, when that needs saying. */
+  private dayGoalNote(req: CreateGoalRequest): string | null {
+    if (req.measure === 'Custom') {
+      return req.startDate! < this.today
+        ? 'You check in on this goal yourself, for today and the 7 days before it, back to the start date.'
+        : 'You check in on this goal yourself, on the goal page or the dashboard.';
+    }
+    if (req.startDate! >= this.today) return null;
+    return req.measure === 'MealLoggingDay'
+      ? 'Meal check-ins you have already made since the start date count. You can check in for today and the 7 days before it.'
+      : 'Workouts you have already logged since the start date count.';
   }
 
   private checkStreak(errors: Record<string, string>): void {
@@ -447,8 +535,40 @@ export class GoalEditorDialog {
     }
   }
 
+  /** Says which way the goal runs, so a target on the wrong side of today's weight is noticed. */
+  private bodyWeightNote(): string | null {
+    const from = this.startingWeight();
+    const target = this.targetWeight();
+    if (from === null || target === null) return null;
+    const start = formatBodyWeight(from, this.weightUnit());
+    return target < from
+      ? `You are at ${start} now, so this is a goal to get down to the target. It is met by the first weigh-in at or below it.`
+      : `You are at ${start} now, so this is a goal to get up to the target. It is met by the first weigh-in at or above it.`;
+  }
+
+  private checkBodyWeight(errors: Record<string, string>): void {
+    const unit = this.weightUnit();
+    if (!this.weightLoaded()) {
+      errors['weighIn'] = this.weightLoadError()
+        ? 'Could not load your weigh-ins. Reopen to try again.'
+        : 'Loading your weigh-ins…';
+    } else if (this.needsWeighIn()) {
+      const problem = weightError(this.todayWeight(), unit);
+      if (problem) errors['weighIn'] = problem;
+    }
+
+    const problem = weightError(this.targetWeight(), unit);
+    if (problem) {
+      errors['targetValue'] = problem;
+    } else if (this.targetWeight() === this.startingWeight()) {
+      errors['targetValue'] = 'Choose a target that is different from your current weight.';
+    }
+  }
+
   private checkTargetValue(errors: Record<string, string>): void {
-    if (this.measure() === 'WorkoutTime') {
+    if (this.measure() === 'BodyWeight') {
+      this.checkBodyWeight(errors);
+    } else if (this.measure() === 'WorkoutTime') {
       if (!this.selectedWorkout()) errors['workoutId'] = 'Choose a workout from the list.';
       if (this.timeTargetSeconds() === null) {
         errors['targetValue'] = 'Enter a time from 0:01 to 24 hours, with seconds from 0 to 59.';
@@ -497,6 +617,23 @@ export class GoalEditorDialog {
       this.workoutsError.set(true);
     } finally {
       this.workoutsLoading.set(false);
+    }
+  }
+
+  private async loadWeighIns(): Promise<void> {
+    if (this.weightLoaded() || this.weightLoading()) return;
+    this.weightLoading.set(true);
+    this.weightLoadError.set(false);
+    try {
+      const list = await this.weighIns.list();
+      this.weightUnit.set(list.unit);
+      // Newest first.
+      this.latestWeight.set(list.weighIns[0]?.weight ?? null);
+      this.weightLoaded.set(true);
+    } catch {
+      this.weightLoadError.set(true);
+    } finally {
+      this.weightLoading.set(false);
     }
   }
 

@@ -21,6 +21,7 @@ import {
   ruleSentence,
 } from '../../core/goals/goal-display';
 import {
+  MAX_GOAL_DESCRIPTION_LENGTH,
   MAX_GOAL_NAME_LENGTH,
   frequencyEndIso,
   maxPeriodCount,
@@ -32,7 +33,7 @@ export interface GoalEditDialogData {
 }
 
 /**
- * Changes what can change on a running goal: its name, how many periods a
+ * Changes what can change on a running goal: its name and description, how many periods a
  * frequency goal runs for, and the end date of a workout-time or exercise-load
  * goal. Calls the API itself and closes with the updated goal.
  */
@@ -63,8 +64,23 @@ export interface GoalEditDialogData {
         />
         @if (errors()['name']; as e) {
           <mat-hint class="field-error">{{ e }}</mat-hint>
-        } @else {
+        } @else if (!isCustom) {
           <mat-hint>Leave empty to name the goal after its rule.</mat-hint>
+        }
+      </mat-form-field>
+
+      <mat-form-field appearance="outline" class="full-field">
+        <mat-label>Description (optional)</mat-label>
+        <textarea
+          matInput
+          name="description"
+          rows="2"
+          [maxlength]="descriptionMax"
+          [ngModel]="description()"
+          (ngModelChange)="description.set($event); clearErrors()"
+        ></textarea>
+        @if (errors()['description']; as e) {
+          <mat-hint class="field-error">{{ e }}</mat-hint>
         }
       </mat-form-field>
 
@@ -169,6 +185,9 @@ export class GoalEditDialog {
   private readonly saveAction = createPendingAction<void>();
 
   protected readonly nameMax = MAX_GOAL_NAME_LENGTH;
+  protected readonly descriptionMax = MAX_GOAL_DESCRIPTION_LENGTH;
+  /** A custom goal has no rule to be named after, so its name cannot be emptied. */
+  protected readonly isCustom = this.goal.measure === 'Custom';
   protected readonly isFrequency = this.goal.rule === 'Frequency';
   protected readonly hasEndDate = isTargetValueGoal(this.goal);
   protected readonly ruleText = ruleSentence(this.goal) ?? '';
@@ -178,6 +197,9 @@ export class GoalEditDialog {
   /** Empty when the goal is using its generated name, so saving does not turn it into a custom one. */
   private readonly originalName = this.goal.hasCustomName ? this.goal.name : '';
   protected readonly name = signal(this.originalName);
+  private readonly originalDescription = this.goal.description ?? '';
+  protected readonly description = signal(this.originalDescription);
+  private readonly nameValid = computed(() => !this.isCustom || this.name().trim().length > 0);
   // Number inputs emit a number, or null when empty or not a number.
   protected readonly periodCount = signal<number | null>(this.goal.periodCount ?? null);
 
@@ -213,6 +235,7 @@ export class GoalEditDialog {
 
   protected readonly errors = computed<Record<string, string>>(() => {
     const errors = { ...this.serverErrors() };
+    if (!this.nameValid()) errors['name'] = 'Give the goal a name.';
     if (!this.periodCountValid()) {
       errors['periodCount'] = `Enter a whole number from 1 to ${this.maxPeriods}.`;
     }
@@ -227,6 +250,8 @@ export class GoalEditDialog {
     const body: UpdateGoalRequest = {};
     const name = this.name().trim();
     if (name !== this.originalName) body.name = name;
+    const description = this.description().trim();
+    if (description !== this.originalDescription) body.description = description;
     if (this.isFrequency && this.periodCount() !== this.goal.periodCount) {
       body.periodCount = this.periodCount();
     }
@@ -236,6 +261,7 @@ export class GoalEditDialog {
 
   protected readonly canSave = computed(
     () =>
+      this.nameValid() &&
       this.periodCountValid() &&
       this.endDateValid() &&
       Object.keys(this.changes()).length > 0 &&
@@ -263,7 +289,12 @@ export class GoalEditDialog {
         this.dialogRef.close(await this.goals.update(this.goal.id, body));
       } catch (err) {
         const fieldErrors = getGoalFieldErrors(err);
-        if (fieldErrors['name'] || fieldErrors['periodCount'] || fieldErrors['endDate']) {
+        if (
+          fieldErrors['name'] ||
+          fieldErrors['description'] ||
+          fieldErrors['periodCount'] ||
+          fieldErrors['endDate']
+        ) {
           this.serverErrors.set(fieldErrors);
         } else {
           this.generalError.set(

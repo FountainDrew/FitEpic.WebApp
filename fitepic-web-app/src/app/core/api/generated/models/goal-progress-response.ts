@@ -16,8 +16,9 @@ export interface GoalProgressResponse {
 
   /**
    * TargetValue goals: the athlete's best result before the goal's start date, in the
-   * same unit as the target. Null when there is no earlier result, and null for a Streak
-   * or Frequency goal.
+   * same unit as the target. For `BodyWeight` it is the starting weight: the latest
+   * weigh-in on or before the start date, or the first one after it when there is none.
+   * Null when there is no such result, and null for a Streak or Frequency goal.
    */
   baselineValue?: number | null;
 
@@ -29,13 +30,14 @@ export interface GoalProgressResponse {
   /**
    * TargetValue goals: the athlete's best result from the start date to
    * FitEpic.Api.Models.WebApp.Response.GoalProgressResponse.AsOf, in the same unit as the target. For `ExerciseLoad` only sets
-   * with at least the target reps are considered. Null when there is no such result yet,
-   * and null for a Streak or Frequency goal.
+   * with at least the target reps are considered. For `BodyWeight` it is the current
+   * weight: the athlete's latest weigh-in as of FitEpic.Api.Models.WebApp.Response.GoalProgressResponse.AsOf. Null when there is no
+   * such result yet, and null for a Streak or Frequency goal.
    */
   bestValue?: number | null;
 
   /**
-   * Streak goals: the first day with no workout. Null while the streak is unbroken, and null for every other goal.
+   * Streak goals: the first day with no workout, or with no meal check-in for a `MealLoggingDay` goal. Null while the streak is unbroken, and null for every other goal.
    */
   brokenOn?: string | null;
 
@@ -66,7 +68,7 @@ export interface GoalProgressResponse {
   periodsTotal?: number | null;
 
   /**
-   * Streak goals: consecutive workout days counted from the start date. Null for every other goal.
+   * Streak goals: consecutive active days counted from the start date: workout days, or meal check-in days for a `MealLoggingDay` goal. Null for every other goal.
    */
   streakDays?: number | null;
 }

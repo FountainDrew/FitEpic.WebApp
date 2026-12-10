@@ -4,6 +4,7 @@
 import { GoalMeasure } from '../models/goal-measure';
 import { GoalPeriod } from '../models/goal-period';
 import { GoalRule } from '../models/goal-rule';
+import { WeightUnit } from '../models/weight-unit';
 
 /**
  * Request body for `POST /api/webapp/goals/v1`. Creates a goal for the calling athlete.
@@ -11,14 +12,27 @@ import { GoalRule } from '../models/goal-rule';
  * A `WorkoutDay` goal uses `Streak` (takes FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.TargetDays only) or
  * `Frequency` (takes FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.Period, FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.PeriodCount and exactly one of
  * FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.TargetDays and FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.TargetPercent).
+ * A `MealLoggingDay` goal takes the same rules and fields as `WorkoutDay`; it
+ * counts the days the athlete checked in their meals instead of the days they worked out.
+ * A `Custom` goal also takes the same rules and fields as `WorkoutDay`, and
+ * FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.Name is required; it counts the days the athlete checked in on the goal
+ * itself with `PUT /api/webapp/goals/{id}/check-ins/{date}/v1`.
  * A `WorkoutTime` goal uses `TargetValue` and takes FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.WorkoutId and
  * FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.TargetValue in seconds.
  * An `ExerciseLoad` goal uses `TargetValue` and takes
  * FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.StandardExerciseId, FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.TargetValue in pounds and
  * FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.TargetReps.
+ * A `BodyWeight` goal uses `TargetValue` and takes FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.TargetValue and
+ * FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.TargetUnit; the athlete must already have a weigh-in.
  * Sending a field that does not apply to the goal is rejected.
  */
 export interface CreateGoalRequest {
+
+  /**
+   * The athlete's own note on what the goal is about, up to 500 characters. Allowed on
+   * every goal. Null or blank when there is none.
+   */
+  description?: string | null;
 
   /**
    * TargetValue only: the last day a result can meet the goal. Cannot be earlier than
@@ -34,7 +48,8 @@ export interface CreateGoalRequest {
 
   /**
    * The athlete's own name for the goal, up to 100 characters. Null or blank to use a
-   * name generated from the rule, such as "Work out 6 days a week for 8 weeks".
+   * name generated from the rule, such as "Work out 6 days a week for 8 weeks". Required
+   * for a `Custom` goal, which has nothing else to say what it is.
    */
   name?: string | null;
 
@@ -92,10 +107,19 @@ export interface CreateGoalRequest {
   targetReps?: number | null;
 
   /**
+   * `BodyWeight` only: the unit FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.TargetValue is in. Required for
+   *             `BodyWeight`. Null for every other goal.
+   */
+  targetUnit?: WeightUnit | null;
+
+  /**
    * TargetValue only. `WorkoutTime`: the target time in whole seconds, 1 to 86400; the
    * goal is met by finishing the workout in this time or less. `ExerciseLoad`: the
    * target weight in pounds, more than 0 and up to 2000; the goal is met by a set at this
-   * weight or more. Required for TargetValue. Null for a Streak or Frequency goal.
+   * weight or more. `BodyWeight`: the target body weight in FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.TargetUnit,
+   * with at most one decimal place, 50 to 1000 pounds or 23 to 454 kilograms; it must differ
+   * from the athlete's most recent weigh-in, which decides whether the goal is to get down
+   * to the target or up to it. Required for TargetValue. Null for a Streak or Frequency goal.
    */
   targetValue?: number | null;
 

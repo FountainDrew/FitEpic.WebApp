@@ -7,14 +7,22 @@
       <mat-option value="WorkoutDay">Workout days</mat-option>
       <mat-option value="WorkoutTime">A workout time</mat-option>
       <mat-option value="ExerciseLoad">A weight lifted</mat-option>
+      <mat-option value="BodyWeight">Body weight</mat-option>
+      <mat-option value="MealLoggingDay">Meal logging</mat-option>
+      <mat-option value="Custom">Something else</mat-option>
     </mat-select>
   </mat-form-field>
 
-  @switch (measure()) {
+  @switch (panel()) {
     @case ('WorkoutDay') {
+      @if (isCustom()) {
+        <p class="rule-hint custom-hint">
+          Name anything you want to do regularly. You check in yourself on the days you do it.
+        </p>
+      }
       <mat-button-toggle-group
         class="rule-toggle"
-        aria-label="Kind of workout-day goal"
+        aria-label="Kind of day-count goal"
         hideSingleSelectionIndicator
         [value]="dayRule()"
         (change)="setDayRule($event.value)"
@@ -25,7 +33,7 @@
 
       @if (dayRule() === 'Streak') {
         <p class="rule-hint">
-          Work out every day for a number of days. Missing a day breaks the streak.
+          {{ dayPhrase() }} every day for a number of days. Missing a day breaks the streak.
         </p>
 
         <div class="field-row">
@@ -67,8 +75,8 @@
         </div>
       } @else {
         <p class="rule-hint">
-          Work out a number of days in each week, month or year. A missed {{ periodWord() }} is
-          counted, and the goal carries on.
+          {{ dayPhrase() }} a number of days in each week,
+          month or year. A missed {{ periodWord() }} is counted, and the goal carries on.
         </p>
 
         <div class="field-row">
@@ -303,9 +311,67 @@
         </mat-form-field>
       </div>
     }
+
+    @case ('BodyWeight') {
+      <p class="rule-hint">
+        Reach a target body weight. The goal is met the first time you log a weigh-in at the
+        target. Only you can see your weight.
+      </p>
+
+      @if (weightLoading()) {
+        <span class="skeleton skeleton-fields" aria-hidden="true"></span>
+      } @else if (weightLoadError()) {
+        <p class="general-error" role="alert">{{ errors()['weighIn'] }}</p>
+      } @else {
+        <div class="field-row">
+          @if (needsWeighIn()) {
+            <mat-form-field appearance="outline">
+              <mat-label>Your weight today</mat-label>
+              <input
+                matInput
+                type="number"
+                inputmode="decimal"
+                step="0.1"
+                name="todayWeight"
+                [ngModel]="todayWeight()"
+                (ngModelChange)="todayWeight.set($event); clearServerErrors()"
+              />
+              <span matTextSuffix>{{ weightUnitText() }}</span>
+              @if (todayWeight() !== null && errors()['weighIn']; as e) {
+                <mat-hint class="field-error">{{ e }}</mat-hint>
+              } @else {
+                <mat-hint>Saved as your first weigh-in.</mat-hint>
+              }
+            </mat-form-field>
+          } @else {
+            <div class="current-weight">
+              <span class="current-weight-label">Current weight</span>
+              <span class="current-weight-value">{{ latestWeightText() }}</span>
+            </div>
+          }
+
+          <mat-form-field appearance="outline">
+            <mat-label>Target weight</mat-label>
+            <input
+              matInput
+              type="number"
+              inputmode="decimal"
+              step="0.1"
+              name="targetWeight"
+              [ngModel]="targetWeight()"
+              (ngModelChange)="targetWeight.set($event); clearServerErrors()"
+            />
+            <span matTextSuffix>{{ weightUnitText() }}</span>
+            @if (targetWeight() !== null && errors()['targetValue']; as e) {
+              <mat-hint class="field-error">{{ e }}</mat-hint>
+            }
+          </mat-form-field>
+        </div>
+      }
+    }
   }
 
-  @if (measure() !== 'WorkoutDay') {
+  @if (!dayGoal()) {
     <div class="field-row">
       <mat-form-field appearance="outline">
         <mat-label>Start date</mat-label>
@@ -360,19 +426,39 @@
   }
 
   <mat-form-field appearance="outline" class="full-field">
-    <mat-label>Name (optional)</mat-label>
+    <mat-label>{{ isCustom() ? 'Name' : 'Name (optional)' }}</mat-label>
     <input
       matInput
       name="name"
-      [placeholder]="generatedName()"
+      [placeholder]="namePlaceholder()"
       [maxlength]="nameMax"
+      [required]="isCustom()"
       [ngModel]="name()"
       (ngModelChange)="name.set($event); clearServerErrors()"
     />
-    @if (errors()['name']; as e) {
+    @if (nameError(); as e) {
       <mat-hint class="field-error">{{ e }}</mat-hint>
+    } @else if (isCustom()) {
+      <mat-hint>Say what you are checking in on.</mat-hint>
     } @else {
       <mat-hint>Leave empty to name the goal after its rule.</mat-hint>
+    }
+  </mat-form-field>
+
+  <mat-form-field appearance="outline" class="full-field">
+    <mat-label>Description (optional)</mat-label>
+    <textarea
+      matInput
+      name="description"
+      rows="2"
+      [maxlength]="descriptionMax"
+      [ngModel]="description()"
+      (ngModelChange)="description.set($event); clearServerErrors()"
+    ></textarea>
+    @if (errors()['description']; as e) {
+      <mat-hint class="field-error">{{ e }}</mat-hint>
+    } @else if (isCustom()) {
+      <mat-hint>What counts as a check-in, or why the goal matters to you.</mat-hint>
     }
   </mat-form-field>
 

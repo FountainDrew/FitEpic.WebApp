@@ -3,7 +3,9 @@ import { GoalPeriod } from '../api/generated/models/goal-period';
 import { GoalPeriodResponse } from '../api/generated/models/goal-period-response';
 import { GoalPeriodState } from '../api/generated/models/goal-period-state';
 import { GoalResponse } from '../api/generated/models/goal-response';
+import { WeightUnit } from '../api/generated/models/weight-unit';
 import { parseIsoDate } from '../dates/iso-date';
+import { formatBodyWeight } from '../weight/weight-display';
 
 /**
  * Plain-language text for goals. Kept free of Angular so the same wording is
@@ -23,8 +25,10 @@ export interface GoalRuleFields {
   targetPercent?: number | null;
   period?: GoalPeriod | null;
   periodCount?: number | null;
-  /** Seconds for a workout time, pounds for an exercise load. */
+  /** Seconds for a workout time, pounds for an exercise load, `unit` for a body weight. */
   targetValue?: number | null;
+  /** Body weight only: the unit the target is in. */
+  unit?: WeightUnit | null;
   targetReps?: number | null;
   workoutName?: string | null;
   exerciseName?: string | null;
@@ -44,13 +48,38 @@ export function formatWeight(weight: number): string {
   return String(Math.round(weight * 100) / 100);
 }
 
-/** A goal value with its unit, for the goal's measure: "10:00" or "300 lb". */
-export function formatGoalValue(measure: GoalMeasure, value: number): string {
-  return measure === 'WorkoutTime' ? formatTime(value) : `${formatWeight(value)} lb`;
+/**
+ * A goal value with its unit, for the goal's measure: "10:00", "300 lb", or a
+ * body weight in the athlete's `unit`.
+ */
+export function formatGoalValue(
+  measure: GoalMeasure,
+  value: number,
+  unit?: WeightUnit | null,
+): string {
+  if (measure === 'WorkoutTime') return formatTime(value);
+  if (measure === 'BodyWeight') return formatBodyWeight(value, unit);
+  return `${formatWeight(value)} lb`;
 }
 
 export function isTargetValueGoal(goal: { rule: GoalResponse['rule'] }): boolean {
   return goal.rule === 'TargetValue';
+}
+
+/** Whether the goal counts days: workout days, meal check-in days or its own check-in days. */
+export function countsDays(measure: GoalMeasure | null | undefined): boolean {
+  return !measure || measure === 'WorkoutDay' || checksIn(measure);
+}
+
+/** Whether the goal's days come from the athlete checking in, not from logged workouts. */
+export function checksIn(measure: GoalMeasure | null | undefined): boolean {
+  return measure === 'MealLoggingDay' || measure === 'Custom';
+}
+
+/** How a day-counting goal's sentence starts: "Work out", "Log meals" or "Check in". */
+function dayVerb(measure: GoalMeasure | null | undefined): string {
+  if (measure === 'MealLoggingDay') return 'Log meals';
+  return measure === 'Custom' ? 'Check in' : 'Work out';
 }
 
 export function periodNoun(period: GoalPeriod, count = 1): string {
@@ -74,6 +103,10 @@ export function ruleSentence(goal: GoalRuleFields): string | null {
     return `Finish ${workout} in ${formatTime(goal.targetValue)} or less`;
   }
 
+  if (goal.measure === 'BodyWeight') {
+    return goal.targetValue ? `Reach ${formatBodyWeight(goal.targetValue, goal.unit)}` : null;
+  }
+
   if (goal.measure === 'ExerciseLoad') {
     if (!goal.targetValue || !goal.targetReps) return null;
     const exercise = goal.exerciseName?.trim() || 'the exercise';
@@ -81,8 +114,9 @@ export function ruleSentence(goal: GoalRuleFields): string | null {
     return `Lift ${formatWeight(goal.targetValue)} lb for ${reps} on ${exercise}`;
   }
 
+  const verb = dayVerb(goal.measure);
   if (goal.rule === 'Streak') {
-    return goal.targetDays ? `Work out ${goal.targetDays} days in a row` : null;
+    return goal.targetDays ? `${verb} ${goal.targetDays} days in a row` : null;
   }
 
   if (!goal.period || !goal.periodCount) return null;
@@ -90,12 +124,12 @@ export function ruleSentence(goal: GoalRuleFields): string | null {
 
   if (goal.targetPercent) {
     return goal.periodCount === 1
-      ? `Work out on ${goal.targetPercent}% of days for ${length}`
-      : `Work out on ${goal.targetPercent}% of days each ${periodNoun(goal.period)} for ${length}`;
+      ? `${verb} on ${goal.targetPercent}% of days for ${length}`
+      : `${verb} on ${goal.targetPercent}% of days each ${periodNoun(goal.period)} for ${length}`;
   }
 
   if (!goal.targetDays) return null;
-  return `Work out ${goal.targetDays} ${dayNoun(goal.targetDays)} a ${periodNoun(goal.period)} for ${length}`;
+  return `${verb} ${goal.targetDays} ${dayNoun(goal.targetDays)} a ${periodNoun(goal.period)} for ${length}`;
 }
 
 /** Whether the goal's first day is still ahead of the day its progress was calculated for. */
@@ -138,6 +172,11 @@ export function statusLabel(goal: GoalResponse): string {
 export function progressText(goal: GoalResponse): string {
   const p = goal.progress;
   if (isTargetValueGoal(goal)) {
+    if (goal.measure === 'BodyWeight') {
+      return p.bestValue != null
+        ? `Now ${formatBodyWeight(p.bestValue, goal.unit)}`
+        : 'No weigh-in yet';
+    }
     return p.bestValue != null
       ? `Best ${formatGoalValue(goal.measure, p.bestValue)}`
       : 'No result yet';
@@ -170,17 +209,20 @@ export function progressDetail(goal: GoalResponse): string | null {
   if (isTargetValueGoal(goal)) {
     const parts: string[] = [];
     if (goal.targetValue != null) {
-      parts.push(`Target ${formatGoalValue(goal.measure, goal.targetValue)}`);
+      parts.push(`Target ${formatGoalValue(goal.measure, goal.targetValue, goal.unit)}`);
     }
     if (p.baselineValue != null) {
-      parts.push(`started from ${formatGoalValue(goal.measure, p.baselineValue)}`);
+      parts.push(`started from ${formatGoalValue(goal.measure, p.baselineValue, goal.unit)}`);
     }
     if (goal.endDate) parts.push(`by ${formatDate(goal.endDate)}`);
     return parts.length > 0 ? parts.join(' · ') : null;
   }
 
   if (goal.rule === 'Streak') {
-    if (p.brokenOn) return `No workout on ${formatDate(p.brokenOn)}`;
+    if (p.brokenOn) {
+      const missing = checksIn(goal.measure) ? 'check-in' : 'workout';
+      return `No ${missing} on ${formatDate(p.brokenOn)}`;
+    }
     const left = (goal.targetDays ?? 0) - (p.streakDays ?? 0);
     return left > 0 ? `${left} ${dayNoun(left)} to go` : null;
   }

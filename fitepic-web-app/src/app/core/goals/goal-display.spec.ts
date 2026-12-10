@@ -1,5 +1,7 @@
 import { GoalResponse } from '../api/generated/models/goal-response';
 import {
+  checksIn,
+  countsDays,
   formatDateRange,
   formatTime,
   goalTone,
@@ -89,6 +91,57 @@ describe('goal-display', () => {
     });
   });
 
+  describe('meal logging', () => {
+    it('uses its own wording', () => {
+      expect(ruleSentence({ measure: 'MealLoggingDay', rule: 'Streak', targetDays: 20 })).toBe(
+        'Log meals 20 days in a row',
+      );
+      expect(
+        ruleSentence({
+          measure: 'MealLoggingDay',
+          rule: 'Frequency',
+          period: 'Week',
+          targetDays: 5,
+          periodCount: 8,
+        }),
+      ).toBe('Log meals 5 days a week for 8 weeks');
+
+      const broken = streak({
+        measure: 'MealLoggingDay',
+        canStillBeMet: false,
+        progress: { asOf: '2026-12-09', percentComplete: 10, streakDays: 2, brokenOn: '2026-12-08' },
+      });
+      expect(progressDetail(broken)).toContain('No check-in on');
+    });
+  });
+
+  describe('custom goals', () => {
+    it('count days and read as check-ins', () => {
+      expect(countsDays('Custom')).toBe(true);
+      expect(checksIn('Custom')).toBe(true);
+      expect(checksIn('WorkoutDay')).toBe(false);
+      expect(ruleSentence({ measure: 'Custom', rule: 'Streak', targetDays: 20 })).toBe(
+        'Check in 20 days in a row',
+      );
+      expect(
+        ruleSentence({
+          measure: 'Custom',
+          rule: 'Frequency',
+          period: 'Week',
+          targetDays: 3,
+          periodCount: 8,
+        }),
+      ).toBe('Check in 3 days a week for 8 weeks');
+
+      const broken = streak({
+        measure: 'Custom',
+        canStillBeMet: false,
+        progress: { asOf: '2026-12-09', percentComplete: 10, streakDays: 2, brokenOn: '2026-12-08' },
+      });
+      expect(progressDetail(broken)).toContain('No check-in on');
+    });
+  });
+
   describe('status', () => {
     it('describes a running goal', () => {
       expect(goalTone(streak())).toBe('active');
@@ -168,6 +221,28 @@ describe('goal-display: target-value goals', () => {
       ...overrides,
     };
   }
+
+  it('describes a body-weight goal in the unit of the athlete', () => {
+    const goal = timeGoal({
+      name: 'Reach 80 kg',
+      measure: 'BodyWeight',
+      targetValue: 80,
+      unit: 'Kilograms',
+      workoutId: null,
+      workoutName: null,
+      progress: { asOf: '2026-12-09', percentComplete: 40, baselineValue: 85, bestValue: 83.2 },
+    });
+
+    expect(ruleSentence(goal)).toBe('Reach 80 kg');
+    expect(progressText(goal)).toBe('Now 83.2 kg');
+    expect(progressDetail(goal)).toBe('Target 80 kg · started from 85 kg');
+    expect(ruleSentence({ measure: 'BodyWeight', rule: 'TargetValue', targetValue: 172.5 })).toBe(
+      'Reach 172.5 lb',
+    );
+    expect(
+      progressText({ ...goal, progress: { asOf: '2026-12-09', percentComplete: 0 } }),
+    ).toBe('No weigh-in yet');
+  });
 
   it('formats times', () => {
     expect(formatTime(600)).toBe('10:00');

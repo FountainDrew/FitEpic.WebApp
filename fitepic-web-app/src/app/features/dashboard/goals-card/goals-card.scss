@@ -23,6 +23,21 @@
   gap: 16px;
 }
 
+.goals-card-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+
+  app-goal-card {
+    flex: 1 1 auto;
+  }
+
+  button {
+    align-self: flex-start;
+  }
+}
+
 .goals-card-message {
   display: flex;
   align-items: center;
@@ -73,4 +88,9 @@
   display: block;
   width: 45%;
   height: 14px;
+}
+
+.goals-card-meals {
+  display: block;
+  margin-bottom: 12px;
 }
