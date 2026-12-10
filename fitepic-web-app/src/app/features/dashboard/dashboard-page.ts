@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { DatePipe, DecimalPipe } from '@angular/common';
@@ -27,6 +27,7 @@ import {
 
 import { QuoteCard } from './quote-card/quote-card';
 import { StreakActivity } from './streak-activity/streak-activity';
+import { GoalsCard } from './goals-card/goals-card';
 import { WorkoutCard } from './workout-card/workout-card';
 import { WorkoutDrawer } from './workout-drawer/workout-drawer';
 import { WorkoutDrawerService } from './workout-drawer/workout-drawer.service';
@@ -61,6 +62,7 @@ interface FutureGroup {
     MatTooltipModule,
     QuoteCard,
     StreakActivity,
+    GoalsCard,
     WorkoutCard,
     WorkoutDrawer,
   ],
@@ -82,10 +84,15 @@ export class DashboardPage implements OnInit {
     // Reload the workout cards whenever the drawer reports a successful
     // mutating action (delete logs / unschedule / reschedule). The Subject
     // is subscribed via takeUntilDestroyed so we don't need manual cleanup.
-    this.workoutDrawerService.actionCompleted
-      .pipe(takeUntilDestroyed())
-      .subscribe(() => void this.loadWorkouts());
+    // Those actions can add or remove a workout day, so goal progress is
+    // re-read as well.
+    this.workoutDrawerService.actionCompleted.pipe(takeUntilDestroyed()).subscribe(() => {
+      void this.loadWorkouts();
+      void this.goalsCard()?.reload();
+    });
   }
+
+  private readonly goalsCard = viewChild(GoalsCard);
 
   protected readonly user = inject(AuthService).currentUser;
 

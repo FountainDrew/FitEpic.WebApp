@@ -1,0 +1,71 @@
+.dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.measure-field {
+  margin-top: 4px;
+}
+
+.rule-toggle {
+  align-self: flex-start;
+  max-width: 100%;
+}
+
+.rule-hint {
+  margin: 12px 0 16px;
+  font-size: 14px;
+  color: var(--fe-text-muted);
+}
+
+.field-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 0 16px;
+}
+
+.full-field {
+  width: 100%;
+}
+
+mat-form-field {
+  margin-bottom: 8px;
+}
+
+// Errors are shown as hints because the fields are bound with ngModel to
+// signals and validated in the component, not through Angular form validators.
+.field-error {
+  color: var(--fe-danger);
+}
+
+.summary {
+  margin-top: 4px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border-left: 3px solid var(--fe-primary);
+  background: var(--fe-surface-alt);
+
+  p {
+    margin: 0;
+  }
+}
+
+.summary-sentence {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--fe-text);
+}
+
+.summary-dates,
+.summary-note {
+  margin-top: 4px !important;
+  font-size: 13px;
+  color: var(--fe-text-muted);
+}
+
+.general-error {
+  margin: 12px 0 0;
+  font-size: 14px;
+  color: var(--fe-danger);
+}

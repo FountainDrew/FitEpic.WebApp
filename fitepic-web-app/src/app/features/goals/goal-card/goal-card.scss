@@ -1,0 +1,74 @@
+@use '../goal-tones';
+
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.goal-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 16px;
+  border: 1px solid var(--fe-border);
+  border-left: 3px solid var(--goal-tone);
+  border-radius: 12px;
+  background: var(--fe-surface);
+  color: var(--fe-text);
+  text-decoration: none;
+  transition:
+    box-shadow 120ms ease,
+    border-color 120ms ease;
+
+  &:hover,
+  &:focus-visible {
+    border-color: var(--goal-tone);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    outline: none;
+  }
+}
+
+.goal-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.goal-card-titles {
+  min-width: 0;
+}
+
+.goal-card-name {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.3;
+  word-break: break-word;
+}
+
+.goal-card-rule {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--fe-text-muted);
+}
+
+.goal-card-progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.goal-card-progress-text {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.goal-card-progress-detail {
+  font-size: 13px;
+  color: var(--fe-text-muted);
+}

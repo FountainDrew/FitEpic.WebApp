@@ -1,0 +1,399 @@
+<h2 mat-dialog-title>New goal</h2>
+
+<mat-dialog-content class="dialog-body">
+  <mat-form-field appearance="outline" class="full-field measure-field">
+    <mat-label>What is the goal about?</mat-label>
+    <mat-select [value]="measure()" (selectionChange)="setMeasure($event.value)">
+      <mat-option value="WorkoutDay">Workout days</mat-option>
+      <mat-option value="WorkoutTime">A workout time</mat-option>
+      <mat-option value="ExerciseLoad">A weight lifted</mat-option>
+    </mat-select>
+  </mat-form-field>
+
+  @switch (measure()) {
+    @case ('WorkoutDay') {
+      <mat-button-toggle-group
+        class="rule-toggle"
+        aria-label="Kind of workout-day goal"
+        hideSingleSelectionIndicator
+        [value]="dayRule()"
+        (change)="setDayRule($event.value)"
+      >
+        <mat-button-toggle value="Streak">Days in a row</mat-button-toggle>
+        <mat-button-toggle value="Frequency">Days per week, month or year</mat-button-toggle>
+      </mat-button-toggle-group>
+
+      @if (dayRule() === 'Streak') {
+        <p class="rule-hint">
+          Work out every day for a number of days. Missing a day breaks the streak.
+        </p>
+
+        <div class="field-row">
+          <mat-form-field appearance="outline">
+            <mat-label>Days in a row</mat-label>
+            <input
+              matInput
+              type="number"
+              inputmode="numeric"
+              name="streakDays"
+              [min]="minStreakDays"
+              [max]="maxStreakDays"
+              [ngModel]="streakDays()"
+              (ngModelChange)="streakDays.set($event); clearServerErrors()"
+            />
+            @if (errors()['targetDays']; as e) {
+              <mat-hint class="field-error">{{ e }}</mat-hint>
+            }
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Start date</mat-label>
+            <input
+              matInput
+              name="streakStart"
+              readonly
+              [matDatepicker]="streakStartPicker"
+              [min]="minStart"
+              [max]="maxStart"
+              [ngModel]="streakStart()"
+              (ngModelChange)="streakStart.set($event); clearServerErrors()"
+            />
+            <mat-datepicker-toggle matIconSuffix [for]="streakStartPicker"></mat-datepicker-toggle>
+            <mat-datepicker #streakStartPicker></mat-datepicker>
+            @if (errors()['startDate']; as e) {
+              <mat-hint class="field-error">{{ e }}</mat-hint>
+            }
+          </mat-form-field>
+        </div>
+      } @else {
+        <p class="rule-hint">
+          Work out a number of days in each week, month or year. A missed {{ periodWord() }} is
+          counted, and the goal carries on.
+        </p>
+
+        <div class="field-row">
+          <mat-form-field appearance="outline">
+            <mat-label>Each</mat-label>
+            <mat-select [value]="period()" (selectionChange)="setPeriod($event.value)">
+              @for (p of periods; track p) {
+                <mat-option [value]="p">{{ p }}</mat-option>
+              }
+            </mat-select>
+            @if (errors()['period']; as e) {
+              <mat-hint class="field-error">{{ e }}</mat-hint>
+            }
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Target as</mat-label>
+            <mat-select
+              [value]="targetMode()"
+              (selectionChange)="targetMode.set($event.value); clearServerErrors()"
+            >
+              <mat-option value="days">Number of days</mat-option>
+              <mat-option value="percent">Percent of days</mat-option>
+            </mat-select>
+          </mat-form-field>
+        </div>
+
+        <div class="field-row">
+          @if (targetMode() === 'days') {
+            <mat-form-field appearance="outline">
+              <mat-label>Days each {{ periodWord() }}</mat-label>
+              <input
+                matInput
+                type="number"
+                inputmode="numeric"
+                name="frequencyDays"
+                min="1"
+                [max]="maxDays()"
+                [ngModel]="frequencyDays()"
+                (ngModelChange)="frequencyDays.set($event); clearServerErrors()"
+              />
+              @if (errors()['targetDays']; as e) {
+                <mat-hint class="field-error">{{ e }}</mat-hint>
+              }
+            </mat-form-field>
+          } @else {
+            <mat-form-field appearance="outline">
+              <mat-label>Percent of days each {{ periodWord() }}</mat-label>
+              <input
+                matInput
+                type="number"
+                inputmode="numeric"
+                name="targetPercent"
+                min="1"
+                max="100"
+                [ngModel]="targetPercent()"
+                (ngModelChange)="targetPercent.set($event); clearServerErrors()"
+              />
+              <span matTextSuffix>%</span>
+              @if (errors()['targetPercent']; as e) {
+                <mat-hint class="field-error">{{ e }}</mat-hint>
+              }
+            </mat-form-field>
+          }
+
+          <mat-form-field appearance="outline">
+            <mat-label>Number of {{ periodsWord() }}</mat-label>
+            <input
+              matInput
+              type="number"
+              inputmode="numeric"
+              name="periodCount"
+              min="1"
+              [max]="maxPeriods()"
+              [ngModel]="periodCount()"
+              (ngModelChange)="periodCount.set($event); clearServerErrors()"
+            />
+            @if (errors()['periodCount']; as e) {
+              <mat-hint class="field-error">{{ e }}</mat-hint>
+            }
+          </mat-form-field>
+        </div>
+
+        <mat-form-field appearance="outline" class="full-field">
+          <mat-label>Starting</mat-label>
+          <mat-select
+            [value]="periodStart()"
+            (selectionChange)="periodStart.set($event.value); clearServerErrors()"
+          >
+            @for (option of startOptions(); track option.value) {
+              <mat-option [value]="option.value">{{ option.label }}</mat-option>
+            }
+          </mat-select>
+          @if (errors()['startDate']; as e) {
+            <mat-hint class="field-error">{{ e }}</mat-hint>
+          }
+        </mat-form-field>
+      }
+    }
+
+    @case ('WorkoutTime') {
+      <p class="rule-hint">
+        Finish one of your workouts in a target time or less. The goal is met the first time you
+        do it.
+      </p>
+
+      <mat-form-field appearance="outline" class="full-field">
+        <mat-label>Workout</mat-label>
+        <input
+          matInput
+          name="workout"
+          autocomplete="off"
+          placeholder="Search your workout library"
+          [matAutocomplete]="workoutAuto"
+          [ngModel]="selectedWorkout() ?? workoutQuery()"
+          (ngModelChange)="onWorkoutInput($event)"
+        />
+        <mat-autocomplete #workoutAuto="matAutocomplete" [displayWith]="optionName">
+          @for (option of workoutOptions(); track option.id) {
+            <mat-option [value]="option">{{ option.name }}</mat-option>
+          }
+        </mat-autocomplete>
+        @if (workoutsLoading()) {
+          <mat-hint>Loading your workouts…</mat-hint>
+        } @else if (workoutsError()) {
+          <mat-hint class="field-error">Could not load your workouts. Reopen to try again.</mat-hint>
+        } @else if (workouts().length === 0) {
+          <mat-hint>Your workout library is empty. Create a workout first.</mat-hint>
+        } @else if (errors()['workoutId']; as e) {
+          <mat-hint class="field-error">{{ e }}</mat-hint>
+        }
+      </mat-form-field>
+
+      <div class="field-row">
+        <mat-form-field appearance="outline">
+          <mat-label>Target minutes</mat-label>
+          <input
+            matInput
+            type="number"
+            inputmode="numeric"
+            name="timeMinutes"
+            min="0"
+            [ngModel]="timeMinutes()"
+            (ngModelChange)="timeMinutes.set($event); clearServerErrors()"
+          />
+          <span matTextSuffix>min</span>
+          @if (errors()['targetValue']; as e) {
+            <mat-hint class="field-error">{{ e }}</mat-hint>
+          }
+        </mat-form-field>
+
+        <mat-form-field appearance="outline">
+          <mat-label>Target seconds</mat-label>
+          <input
+            matInput
+            type="number"
+            inputmode="numeric"
+            name="timeSeconds"
+            min="0"
+            max="59"
+            [ngModel]="timeSeconds()"
+            (ngModelChange)="timeSeconds.set($event); clearServerErrors()"
+          />
+          <span matTextSuffix>sec</span>
+        </mat-form-field>
+      </div>
+    }
+
+    @case ('ExerciseLoad') {
+      <p class="rule-hint">
+        Lift a target weight for a number of reps in one set. More weight or more reps also
+        counts. The goal is met the first time you log it.
+      </p>
+
+      <mat-form-field appearance="outline" class="full-field">
+        <mat-label>Exercise</mat-label>
+        <input
+          matInput
+          name="exercise"
+          autocomplete="off"
+          placeholder="Search exercises"
+          [matAutocomplete]="exerciseAuto"
+          [ngModel]="selectedExercise() ?? exerciseQuery()"
+          (ngModelChange)="onExerciseInput($event)"
+        />
+        <mat-autocomplete #exerciseAuto="matAutocomplete" [displayWith]="optionName">
+          @for (option of exerciseOptions(); track option.id) {
+            <mat-option [value]="option">{{ option.name }}</mat-option>
+          }
+        </mat-autocomplete>
+        @if (exercisesLoading()) {
+          <mat-hint>Loading exercises…</mat-hint>
+        } @else if (errors()['standardExerciseId']; as e) {
+          <mat-hint class="field-error">{{ e }}</mat-hint>
+        }
+      </mat-form-field>
+
+      <div class="field-row">
+        <mat-form-field appearance="outline">
+          <mat-label>Weight</mat-label>
+          <input
+            matInput
+            type="number"
+            inputmode="decimal"
+            name="loadLbs"
+            min="0"
+            [max]="maxLoad"
+            [ngModel]="loadLbs()"
+            (ngModelChange)="loadLbs.set($event); clearServerErrors()"
+          />
+          <span matTextSuffix>lb</span>
+          @if (errors()['targetValue']; as e) {
+            <mat-hint class="field-error">{{ e }}</mat-hint>
+          }
+        </mat-form-field>
+
+        <mat-form-field appearance="outline">
+          <mat-label>Reps in one set</mat-label>
+          <input
+            matInput
+            type="number"
+            inputmode="numeric"
+            name="loadReps"
+            min="1"
+            [max]="maxReps"
+            [ngModel]="loadReps()"
+            (ngModelChange)="loadReps.set($event); clearServerErrors()"
+          />
+          @if (errors()['targetReps']; as e) {
+            <mat-hint class="field-error">{{ e }}</mat-hint>
+          }
+        </mat-form-field>
+      </div>
+    }
+  }
+
+  @if (measure() !== 'WorkoutDay') {
+    <div class="field-row">
+      <mat-form-field appearance="outline">
+        <mat-label>Start date</mat-label>
+        <input
+          matInput
+          name="targetStart"
+          readonly
+          [matDatepicker]="targetStartPicker"
+          [min]="minStart"
+          [max]="maxStart"
+          [ngModel]="targetStart()"
+          (ngModelChange)="targetStart.set($event); clearServerErrors()"
+        />
+        <mat-datepicker-toggle matIconSuffix [for]="targetStartPicker"></mat-datepicker-toggle>
+        <mat-datepicker #targetStartPicker></mat-datepicker>
+        @if (errors()['startDate']; as e) {
+          <mat-hint class="field-error">{{ e }}</mat-hint>
+        }
+      </mat-form-field>
+
+      <mat-form-field appearance="outline">
+        <mat-label>End date (optional)</mat-label>
+        <input
+          matInput
+          name="targetEnd"
+          readonly
+          [matDatepicker]="targetEndPicker"
+          [min]="todayDate"
+          [ngModel]="targetEnd()"
+          (ngModelChange)="targetEnd.set($event); clearServerErrors()"
+        />
+        @if (targetEnd()) {
+          <button
+            mat-icon-button
+            matIconSuffix
+            type="button"
+            aria-label="Remove the end date"
+            (click)="clearTargetEnd()"
+          >
+            <mat-icon>close</mat-icon>
+          </button>
+        }
+        <mat-datepicker-toggle matIconSuffix [for]="targetEndPicker"></mat-datepicker-toggle>
+        <mat-datepicker #targetEndPicker></mat-datepicker>
+        @if (errors()['endDate']; as e) {
+          <mat-hint class="field-error">{{ e }}</mat-hint>
+        } @else {
+          <mat-hint>Leave empty for no deadline.</mat-hint>
+        }
+      </mat-form-field>
+    </div>
+  }
+
+  <mat-form-field appearance="outline" class="full-field">
+    <mat-label>Name (optional)</mat-label>
+    <input
+      matInput
+      name="name"
+      [placeholder]="generatedName()"
+      [maxlength]="nameMax"
+      [ngModel]="name()"
+      (ngModelChange)="name.set($event); clearServerErrors()"
+    />
+    @if (errors()['name']; as e) {
+      <mat-hint class="field-error">{{ e }}</mat-hint>
+    } @else {
+      <mat-hint>Leave empty to name the goal after its rule.</mat-hint>
+    }
+  </mat-form-field>
+
+  @if (summary(); as s) {
+    <div class="summary" aria-live="polite">
+      <p class="summary-sentence">{{ s.sentence }}</p>
+      <p class="summary-dates">{{ s.dates }}</p>
+      @if (s.note) {
+        <p class="summary-note">{{ s.note }}</p>
+      }
+    </div>
+  }
+
+  @if (generalError(); as e) {
+    <p class="general-error" role="alert">{{ e }}</p>
+  }
+</mat-dialog-content>
+
+<mat-dialog-actions align="end">
+  <button mat-button type="button" (click)="onCancel()">Cancel</button>
+  <button mat-flat-button color="primary" type="button" [disabled]="!canSave()" (click)="onSave()">
+    Create goal
+  </button>
+</mat-dialog-actions>

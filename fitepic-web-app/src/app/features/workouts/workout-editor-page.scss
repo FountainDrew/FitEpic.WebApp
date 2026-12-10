@@ -261,3 +261,24 @@ mat-form-field {
 .add-exercise-button {
   align-self: flex-start;
 }
+
+.goal-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--fe-border);
+  border-radius: 8px;
+  background: var(--fe-surface-alt);
+  font-size: 14px;
+
+  mat-icon {
+    flex: none;
+    color: var(--fe-primary);
+  }
+
+  a {
+    color: var(--fe-primary);
+  }
+}

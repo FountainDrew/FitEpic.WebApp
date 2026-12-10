@@ -1,0 +1,237 @@
+<a class="back-link" routerLink="/goals">
+  <mat-icon>arrow_back</mat-icon>
+  <span>Goals</span>
+</a>
+
+@if (loading()) {
+  <div class="detail-skeleton" aria-hidden="true">
+    <span class="skeleton skeleton-title"></span>
+    <span class="skeleton skeleton-subtitle"></span>
+    <mat-card>
+      <mat-card-content>
+        <span class="skeleton skeleton-value"></span>
+        <span class="skeleton skeleton-bar"></span>
+        <span class="skeleton skeleton-line"></span>
+      </mat-card-content>
+    </mat-card>
+    <mat-card>
+      <mat-card-content>
+        <span class="skeleton skeleton-line"></span>
+        <span class="skeleton skeleton-block"></span>
+      </mat-card-content>
+    </mat-card>
+  </div>
+} @else if (notFound()) {
+  <mat-card class="message-card">
+    <mat-card-content>
+      <p>This goal could not be found. It may have been deleted.</p>
+      <a mat-button color="primary" routerLink="/goals">Back to goals</a>
+    </mat-card-content>
+  </mat-card>
+} @else if (error()) {
+  <mat-card class="message-card">
+    <mat-card-content>
+      <p>{{ error() }}</p>
+      <button mat-button color="primary" (click)="retry()">Retry</button>
+    </mat-card-content>
+  </mat-card>
+} @else if (goal(); as g) {
+  <div [class]="'tone-' + tone()">
+    <header class="page-header">
+      <div class="page-header-text">
+        <div class="title-row">
+          <h1 class="page-title">{{ g.name }}</h1>
+          <span class="goal-chip">{{ status() }}</span>
+        </div>
+        @if (rule(); as r) {
+          <p class="page-subtitle">{{ r }}</p>
+        }
+        <p class="page-subtitle">{{ dates() }}</p>
+      </div>
+      <div class="page-header-actions">
+        @if (isActive()) {
+          <button mat-stroked-button type="button" [disabled]="busy()" (click)="edit()">
+            <mat-icon>edit</mat-icon>
+            Edit
+          </button>
+          @if (!isBlocked()) {
+            <button mat-stroked-button type="button" [disabled]="busy()" (click)="endGoal()">
+              <mat-icon>flag</mat-icon>
+              End goal
+            </button>
+          }
+        }
+        <button mat-stroked-button color="warn" type="button" [disabled]="busy()" (click)="deleteGoal()">
+          <mat-icon>delete</mat-icon>
+          Delete
+        </button>
+      </div>
+    </header>
+
+    @if (isBlocked()) {
+      <mat-card class="blocked-card">
+        <mat-card-content>
+          <h2 class="blocked-title">This goal can no longer be met</h2>
+          <p class="blocked-reason">{{ blockedReason() }}</p>
+          <div class="blocked-choices">
+            <div class="blocked-choice">
+              <button
+                mat-flat-button
+                color="primary"
+                type="button"
+                [disabled]="busy()"
+                (click)="startAgain()"
+              >
+                <mat-icon>restart_alt</mat-icon>
+                Start again
+              </button>
+              <p>Begins a new attempt at the same goal. This attempt is kept in your history.</p>
+            </div>
+            <div class="blocked-choice">
+              <button mat-stroked-button type="button" [disabled]="busy()" (click)="endGoal()">
+                <mat-icon>flag</mat-icon>
+                End goal
+              </button>
+              <p>Closes the goal and records it as missed.</p>
+            </div>
+          </div>
+        </mat-card-content>
+      </mat-card>
+    }
+
+    <mat-card class="progress-card">
+      <mat-card-content>
+        <div class="progress-headline">{{ progress() }}</div>
+        <div
+          class="goal-bar"
+          role="progressbar"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          [attr.aria-valuenow]="percent()"
+          [attr.aria-label]="progress()"
+        >
+          <span class="goal-bar-fill" [style.width.%]="percent()"></span>
+        </div>
+        @if (detail(); as d) {
+          <p class="progress-detail">{{ d }}</p>
+        }
+      </mat-card-content>
+    </mat-card>
+
+    @if (isTargetValue()) {
+      <mat-card class="section-card">
+        <mat-card-content>
+          <dl class="value-stats">
+            @for (stat of valueStats(); track stat.label) {
+              <div class="value-stat">
+                <dt>{{ stat.label }}</dt>
+                <dd>{{ stat.value }}</dd>
+                @if (stat.note; as note) {
+                  <span class="value-stat-note">{{ note }}</span>
+                }
+              </div>
+            }
+          </dl>
+        </mat-card-content>
+      </mat-card>
+
+      <mat-card class="section-card">
+        <mat-card-content>
+          <div class="section-header">
+            <h2 class="section-title">Results</h2>
+            <span class="section-meta">Since {{ formatDate(g.startDate) }}</span>
+          </div>
+          @if (resultRows().length === 0) {
+            <p class="results-empty">{{ resultsHint() }}</p>
+          } @else {
+            <ul class="result-list">
+              @for (row of resultRows(); track row.key) {
+                <li class="result-row" [class.tone-achieved]="row.meetsTarget">
+                  <span class="result-date">{{ row.date }}</span>
+                  <span class="result-value">{{ row.value }}</span>
+                  @if (row.meetsTarget) {
+                    <span class="goal-chip">Met the target</span>
+                  }
+                  @if (row.scheduledWorkoutId; as id) {
+                    <a
+                      class="result-link"
+                      mat-button
+                      [routerLink]="['/workouts/log', id]"
+                      [attr.aria-label]="'Open the workout from ' + row.date"
+                    >
+                      View workout
+                    </a>
+                  }
+                </li>
+              }
+            </ul>
+          }
+        </mat-card-content>
+      </mat-card>
+    } @else if (isStreak()) {
+      <mat-card class="section-card">
+        <mat-card-content>
+          <div class="section-header">
+            <h2 class="section-title">Day by day</h2>
+            <span class="section-meta">{{ daysDone() }} of {{ days().length }} days worked out</span>
+          </div>
+          <ol class="day-grid">
+            @for (day of days(); track day.date) {
+              <li
+                class="day"
+                [class]="'day-' + day.state"
+                [title]="day.title"
+                [attr.aria-label]="day.title"
+              >
+                @if (day.state === 'done') {
+                  <mat-icon aria-hidden="true">check</mat-icon>
+                } @else if (day.state === 'missed') {
+                  <mat-icon aria-hidden="true">close</mat-icon>
+                }
+              </li>
+            }
+          </ol>
+          <ul class="legend" aria-hidden="true">
+            <li><span class="day day-done legend-swatch"></span>Worked out</li>
+            <li><span class="day day-missed legend-swatch"></span>Streak broken</li>
+            <li><span class="day day-today legend-swatch"></span>Today</li>
+            <li><span class="day day-future legend-swatch"></span>Still to come</li>
+          </ul>
+        </mat-card-content>
+      </mat-card>
+    } @else {
+      <mat-card class="section-card">
+        <mat-card-content>
+          <div class="section-header">
+            <h2 class="section-title">Period by period</h2>
+          </div>
+          <ul class="period-list">
+            @for (row of periodRows(); track row.startDate) {
+              <li class="period-row" [class]="'tone-' + row.tone">
+                <span class="period-label">{{ row.label }}</span>
+                <span class="period-progress">
+                  <span class="goal-bar">
+                    <span class="goal-bar-fill" [style.width.%]="row.percent"></span>
+                  </span>
+                  <span class="period-count">{{ row.count }}</span>
+                </span>
+                <span class="goal-chip">{{ row.stateLabel }}</span>
+              </li>
+            }
+          </ul>
+        </mat-card-content>
+      </mat-card>
+    }
+  </div>
+
+  @if (g.previousAttempts.length > 0) {
+    <section class="attempts">
+      <h2 class="section-title">Previous attempts</h2>
+      <div class="attempt-grid">
+        @for (attempt of g.previousAttempts; track attempt.id) {
+          <app-goal-card [goal]="attempt" />
+        }
+      </div>
+    </section>
+  }
+}

@@ -88,6 +88,12 @@ export class DeleteWorkoutDialog implements OnInit {
     () => this.preview()?.instancesOnOtherAthletesCalendars ?? 0,
   );
 
+  /**
+   * Active goals measured on this workout. Deleting the workout does not
+   * delete them, so they are called out rather than listed in the cascade.
+   */
+  protected readonly activeGoalCount = computed(() => this.preview()?.activeGoalCount ?? 0);
+
   /** Both ends of the affected schedule range, when any instances exist. */
   protected readonly dateRange = computed(() => {
     const p = this.preview();

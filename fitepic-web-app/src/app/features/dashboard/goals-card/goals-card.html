@@ -1,0 +1,46 @@
+@if (!hidden()) {
+  <section class="goals-card">
+    <header class="goals-card-header">
+      <h2>Goals</h2>
+      <a mat-button color="primary" routerLink="/goals">
+        @if (moreCount() > 0) {
+          View all ({{ moreCount() }} more)
+        } @else {
+          View all
+        }
+        <mat-icon iconPositionEnd>chevron_right</mat-icon>
+      </a>
+    </header>
+
+    @if (loading()) {
+      <div class="goals-card-grid" aria-hidden="true">
+        @for (_ of [0, 1]; track $index) {
+          <div class="goal-card-skeleton">
+            <div class="goal-card-skeleton-header">
+              <span class="skeleton skeleton-title"></span>
+              <span class="skeleton skeleton-chip"></span>
+            </div>
+            <span class="skeleton skeleton-bar"></span>
+            <span class="skeleton skeleton-line"></span>
+          </div>
+        }
+      </div>
+    } @else if (error()) {
+      <div class="goals-card-message">
+        {{ error() }}
+        <button mat-button color="primary" type="button" (click)="retry()">Retry</button>
+      </div>
+    } @else if (shown().length === 0) {
+      <div class="goals-card-message">
+        No active goals. Set one to track a streak or a weekly routine.
+        <a mat-button color="primary" routerLink="/goals">Set a goal</a>
+      </div>
+    } @else {
+      <div class="goals-card-grid">
+        @for (goal of shown(); track goal.id) {
+          <app-goal-card [goal]="goal" />
+        }
+      </div>
+    }
+  </section>
+}

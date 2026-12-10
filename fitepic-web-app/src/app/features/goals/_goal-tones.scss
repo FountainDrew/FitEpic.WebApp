@@ -1,0 +1,57 @@
+// Shared look for a goal's status chip and progress bar. A host element (or
+// any ancestor inside the same component) carries one `tone-*` class, which
+// sets the colour the chip and bar pick up.
+
+.tone-active {
+  --goal-tone: var(--fe-primary);
+  --goal-chip-bg: var(--fe-days-pill-bg);
+  --goal-chip-text: var(--fe-days-pill-text);
+}
+
+.tone-achieved {
+  --goal-tone: var(--fe-streak-pill-text);
+  --goal-chip-bg: var(--fe-streak-pill-bg);
+  --goal-chip-text: var(--fe-streak-pill-text);
+}
+
+.tone-blocked,
+.tone-missed {
+  --goal-tone: var(--fe-danger);
+  --goal-chip-bg: color-mix(in srgb, var(--fe-danger) 14%, transparent);
+  --goal-chip-text: var(--fe-danger);
+}
+
+.tone-upcoming,
+.tone-ended {
+  --goal-tone: var(--fe-text-muted);
+  --goal-chip-bg: var(--fe-surface-alt);
+  --goal-chip-text: var(--fe-text);
+}
+
+.goal-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  background: var(--goal-chip-bg);
+  color: var(--goal-chip-text);
+}
+
+.goal-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--fe-surface-alt);
+  overflow: hidden;
+}
+
+.goal-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--goal-tone);
+  transition: width 200ms ease;
+}

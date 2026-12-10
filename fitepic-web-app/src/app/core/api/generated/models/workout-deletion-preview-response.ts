@@ -12,6 +12,12 @@
 export interface WorkoutDeletionPreviewResponse {
 
   /**
+   * Active athlete goals measured on this workout, whoever they belong to. The goals are
+   * not deleted with the workout, but they can no longer progress.
+   */
+  activeGoalCount?: number;
+
+  /**
    * Comments on the affected instances and group results.
    */
   commentCount?: number;

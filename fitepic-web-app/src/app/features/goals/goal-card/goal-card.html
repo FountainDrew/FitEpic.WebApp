@@ -1,0 +1,29 @@
+<a class="goal-card" [class]="'tone-' + tone()" [routerLink]="['/goals', goal().id]">
+  <div class="goal-card-header">
+    <div class="goal-card-titles">
+      <h3 class="goal-card-name">{{ goal().name }}</h3>
+      @if (rule(); as r) {
+        <p class="goal-card-rule">{{ r }}</p>
+      }
+    </div>
+    <span class="goal-chip">{{ status() }}</span>
+  </div>
+
+  <div
+    class="goal-bar"
+    role="progressbar"
+    aria-valuemin="0"
+    aria-valuemax="100"
+    [attr.aria-valuenow]="percent()"
+    [attr.aria-label]="progress()"
+  >
+    <span class="goal-bar-fill" [style.width.%]="percent()"></span>
+  </div>
+
+  <div class="goal-card-progress">
+    <span class="goal-card-progress-text">{{ progress() }}</span>
+    @if (detail(); as d) {
+      <span class="goal-card-progress-detail">{{ d }}</span>
+    }
+  </div>
+</a>

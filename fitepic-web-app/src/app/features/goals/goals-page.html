@@ -1,0 +1,74 @@
+<header class="page-header">
+  <div class="page-header-text">
+    <h1 class="page-title">Goals</h1>
+    <p class="page-subtitle">Set a target, then watch your workouts count toward it.</p>
+  </div>
+  <button mat-flat-button color="primary" type="button" [disabled]="loading()" (click)="openCreate()">
+    <mat-icon>add</mat-icon>
+    New goal
+  </button>
+</header>
+
+@if (loading()) {
+  <div class="goal-grid" aria-hidden="true">
+    @for (_ of [0, 1, 2]; track $index) {
+      <div class="goal-card-skeleton">
+        <div class="goal-card-skeleton-header">
+          <span class="skeleton skeleton-title"></span>
+          <span class="skeleton skeleton-chip"></span>
+        </div>
+        <span class="skeleton skeleton-bar"></span>
+        <span class="skeleton skeleton-line"></span>
+      </div>
+    }
+  </div>
+} @else if (error()) {
+  <mat-card class="error-card">
+    <mat-card-content>
+      <p>{{ error() }}</p>
+      <button mat-button color="primary" (click)="retry()">Retry</button>
+    </mat-card-content>
+  </mat-card>
+} @else if (!hasGoals()) {
+  <mat-card class="empty-card">
+    <mat-card-content>
+      <mat-icon class="empty-icon" aria-hidden="true">flag</mat-icon>
+      <p class="empty-title">You haven't set a goal yet.</p>
+      <p class="empty-hint">
+        Try a streak, like working out 20 days in a row, or a routine, like 4 days a week for 8
+        weeks.
+      </p>
+      <button mat-flat-button color="primary" type="button" (click)="openCreate()">
+        <mat-icon>add</mat-icon>
+        Set your first goal
+      </button>
+    </mat-card-content>
+  </mat-card>
+} @else {
+  <section class="goal-section">
+    <h2 class="section-title">Active</h2>
+    @if (activeGoals().length > 0) {
+      <div class="goal-grid">
+        @for (goal of activeGoals(); track goal.id) {
+          <app-goal-card [goal]="goal" />
+        }
+      </div>
+    } @else {
+      <div class="section-empty">
+        No active goals.
+        <button mat-button color="primary" type="button" (click)="openCreate()">Set one</button>
+      </div>
+    }
+  </section>
+
+  @if (endedGoals().length > 0) {
+    <section class="goal-section">
+      <h2 class="section-title">Ended</h2>
+      <div class="goal-grid">
+        @for (goal of endedGoals(); track goal.id) {
+          <app-goal-card [goal]="goal" />
+        }
+      </div>
+    </section>
+  }
+}
