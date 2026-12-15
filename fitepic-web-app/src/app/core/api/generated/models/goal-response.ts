@@ -4,6 +4,7 @@
 import { GoalDirection } from '../models/goal-direction';
 import { GoalMeasure } from '../models/goal-measure';
 import { GoalPeriod } from '../models/goal-period';
+import { GoalPeriodResponse } from '../models/goal-period-response';
 import { GoalProgressResponse } from '../models/goal-progress-response';
 import { GoalRule } from '../models/goal-rule';
 import { GoalStatus } from '../models/goal-status';
@@ -101,6 +102,12 @@ export interface GoalResponse {
    * How many periods a Frequency goal runs for. Null for a Streak or TargetValue goal.
    */
   periodCount?: number | null;
+
+  /**
+   * Every period of a Frequency goal, in order, each with its active days, target days and
+   * state, for drawing one marker per period. Empty for every other goal.
+   */
+  periods: Array<GoalPeriodResponse>;
 
   /**
    * Progress towards the goal, calculated from the athlete's workout data when this response was built.

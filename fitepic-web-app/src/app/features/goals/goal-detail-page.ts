@@ -19,8 +19,12 @@ import {
   formatDateRange,
   formatGoalValue,
   formatWeekdayDate,
+  goalMarkers,
+  GoalMarkers as GoalMarkerSet,
   goalTone,
   isTargetValueGoal,
+  percentLine,
+  periodDayMarkers,
   periodLabel,
   periodNoun,
   periodStateLabel,
@@ -37,6 +41,7 @@ import { WeightTrendChart } from '../weight/weight-trend-chart';
 import { ConfirmActionDialog, ConfirmActionDialogData } from '../gyms/confirm-action-dialog';
 
 import { GoalCard } from './goal-card/goal-card';
+import { GoalMarkers } from './goal-markers/goal-markers';
 import { GoalCheckIn } from './goal-check-in/goal-check-in';
 import { GoalEditDialog, GoalEditDialogData } from './goal-edit-dialog';
 import { recoverGoalTimezone } from './goal-timezone';
@@ -54,6 +59,8 @@ interface PeriodRow {
   label: string;
   count: string;
   percent: number;
+  /** A dot per target day; null when the period keeps its small bar. */
+  days: GoalMarkerSet | null;
   stateLabel: string;
   tone: 'achieved' | 'missed' | 'active' | 'upcoming';
 }
@@ -82,6 +89,7 @@ interface ResultRow {
     MatIconModule,
     GoalCard,
     GoalCheckIn,
+    GoalMarkers,
     MealCheckIn,
     WeightTrendChart,
   ],
@@ -113,6 +121,12 @@ export class GoalDetailPage {
   protected readonly percent = computed(() =>
     Math.max(0, Math.min(100, this.goal()?.progress.percentComplete ?? 0)),
   );
+  /** Pills for a frequency goal; null when the goal keeps the bar or is a streak. */
+  protected readonly markers = computed(() => {
+    const g = this.goal();
+    return g && g.rule !== 'Streak' ? goalMarkers(g) : null;
+  });
+  protected readonly percentLine = computed(() => (this.goal() ? percentLine(this.goal()!) : null));
   protected readonly rule = computed(() => {
     const g = this.goal();
     return g?.hasCustomName ? ruleSentence(g) : null;
@@ -272,6 +286,7 @@ export class GoalDetailPage {
       label: periodLabel(period, p.startDate, p.endDate),
       count: `${p.activeDays} of ${p.targetDays} ${p.targetDays === 1 ? 'day' : 'days'}`,
       percent: p.targetDays > 0 ? Math.min(100, (p.activeDays / p.targetDays) * 100) : 0,
+      days: periodDayMarkers(p),
       stateLabel: periodStateLabel(p.state),
       tone:
         p.state === 'Met'

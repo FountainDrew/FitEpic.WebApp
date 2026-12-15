@@ -1,10 +1,14 @@
 import { GoalResponse } from '../api/generated/models/goal-response';
 import {
+  checkInStripDays,
   checksIn,
   countsDays,
   formatDateRange,
   formatTime,
+  goalMarkers,
   goalTone,
+  percentLine,
+  periodDayMarkers,
   progressDetail,
   progressText,
   ruleSentence,
@@ -30,6 +34,7 @@ function streak(overrides: Partial<GoalResponse> = {}): GoalResponse {
     status: 'Active',
     canStillBeMet: true,
     progress: { asOf: '2026-12-09', percentComplete: 40, streakDays: 8 },
+    periods: [],
     ...overrides,
   };
 }
@@ -62,6 +67,7 @@ function weekly(overrides: Partial<GoalResponse> = {}): GoalResponse {
         state: 'InProgress',
       },
     },
+    periods: [],
     ...overrides,
   };
 }
@@ -213,6 +219,7 @@ describe('goal-display: target-value goals', () => {
       targetValue: 600,
       workoutId: 'w1',
       workoutName: 'Fran',
+      periods: [],
       startDate: '2026-12-01',
       endDate: null,
       status: 'Active',
@@ -311,6 +318,153 @@ describe('goal-display: target-value goals', () => {
   it('describes an open-ended goal', () => {
     expect(formatDateRange('2026-12-01', null)).toContain('no end date');
     expect(formatDateRange('2026-12-01', '2026-12-31')).not.toContain('no end date');
+  });
+});
+
+describe('goal-display: markers and percent line', () => {
+  const states = (goal: GoalResponse) => goalMarkers(goal)?.markers.map((m) => m.state);
+
+  it('draws one dot per day of a streak, with today ringed until it is done', () => {
+    // Started Dec 1, 8 days done, so the ninth day is Dec 9: today.
+    const markers = goalMarkers(streak());
+    expect(markers?.shape).toBe('dot');
+    expect(states(streak())).toEqual([
+      ...Array(8).fill('done'),
+      'current',
+      ...Array(11).fill('upcoming'),
+    ]);
+    expect(markers?.markers[0].fill).toBe(100);
+    expect(markers?.markers[8].fill).toBe(0);
+  });
+
+  it('does not ring tomorrow once today is done', () => {
+    const goal = streak({ progress: { asOf: '2026-12-09', percentComplete: 45, streakDays: 9 } });
+    expect(states(goal)?.slice(8, 10)).toEqual(['done', 'upcoming']);
+  });
+
+  it('marks the day a streak broke', () => {
+    const goal = streak({
+      canStillBeMet: false,
+      progress: { asOf: '2026-12-09', percentComplete: 10, streakDays: 2, brokenOn: '2026-12-03' },
+    });
+    expect(states(goal)?.slice(0, 4)).toEqual(['done', 'done', 'missed', 'upcoming']);
+  });
+
+  it('fills every dot of an achieved streak', () => {
+    const goal = streak({
+      status: 'Achieved',
+      progress: { asOf: '2026-12-20', percentComplete: 100, streakDays: 20 },
+    });
+    expect(states(goal)).toEqual(Array(20).fill('done'));
+  });
+
+  it('keeps the bar for a streak over 60 days', () => {
+    expect(goalMarkers(streak({ targetDays: 60 }))?.markers.length).toBe(60);
+    expect(goalMarkers(streak({ targetDays: 61 }))).toBeNull();
+  });
+
+  it('draws one pill per period, filled by the share of its target done', () => {
+    const period = { startDate: '2026-12-07', endDate: '2026-12-13', targetDays: 6 };
+    const goal = weekly({
+      periodCount: 4,
+      periods: [
+        { ...period, activeDays: 7, state: 'Met' },
+        { ...period, activeDays: 2, state: 'Missed' },
+        { ...period, activeDays: 3, state: 'InProgress' },
+        { ...period, activeDays: 0, state: 'Upcoming' },
+      ],
+    });
+    expect(goalMarkers(goal)).toEqual({
+      shape: 'pill',
+      markers: [
+        { state: 'done', fill: 100 },
+        { state: 'missed', fill: 33 },
+        { state: 'current', fill: 50 },
+        { state: 'upcoming', fill: 0 },
+      ],
+    });
+  });
+
+  it('keeps the bar for a frequency goal with no periods or more than 60', () => {
+    const period = {
+      startDate: '2026-12-07',
+      endDate: '2026-12-13',
+      targetDays: 6,
+      activeDays: 0,
+      state: 'Upcoming' as const,
+    };
+    expect(goalMarkers(weekly())).toBeNull();
+    expect(goalMarkers(weekly({ periods: Array(61).fill(period) }))).toBeNull();
+  });
+
+  it('keeps the bar for a target-value goal', () => {
+    expect(goalMarkers(streak({ rule: 'TargetValue', measure: 'BodyWeight' }))).toBeNull();
+  });
+
+  it('draws a dot per target day of one period, up to 31 days', () => {
+    const period = {
+      startDate: '2026-12-07',
+      endDate: '2026-12-13',
+      targetDays: 4,
+      activeDays: 3,
+      state: 'InProgress' as const,
+    };
+    expect(periodDayMarkers(period)?.markers.map((m) => m.state)).toEqual([
+      'done',
+      'done',
+      'done',
+      'upcoming',
+    ]);
+    expect(periodDayMarkers({ ...period, targetDays: 31 })?.markers.length).toBe(31);
+    expect(periodDayMarkers({ ...period, targetDays: 32 })).toBeNull();
+  });
+
+  it('gives the percent line only for an active goal on track between 1 and 99', () => {
+    expect(percentLine(streak())).toBe("You're 40% of the way there");
+    expect(percentLine(streak({ progress: { asOf: '2026-12-09', percentComplete: 0 } }))).toBeNull();
+    expect(percentLine(streak({ canStillBeMet: false }))).toBeNull();
+    expect(percentLine(streak({ status: 'Missed' }))).toBeNull();
+    expect(percentLine(streak({ status: 'Abandoned' }))).toBeNull();
+    expect(
+      percentLine(
+        streak({ status: 'Achieved', progress: { asOf: '2026-12-20', percentComplete: 100 } }),
+      ),
+    ).toBeNull();
+    // Not started yet.
+    expect(percentLine(streak({ startDate: '2026-12-15' }))).toBeNull();
+  });
+});
+
+describe('goal-display: check-in strip', () => {
+  const today = '2026-12-15';
+  const ends = (start: string, end: string | null) => {
+    const days = checkInStripDays(start, end, today);
+    return [days[0], days[days.length - 1], days.length];
+  };
+
+  it('starts on the first day of a goal that started today or within 3 days', () => {
+    expect(ends('2026-12-15', '2027-01-13')).toEqual(['2026-12-15', '2026-12-21', 7]);
+    expect(ends('2026-12-14', '2027-01-12')).toEqual(['2026-12-14', '2026-12-20', 7]);
+    expect(ends('2026-12-12', '2027-01-10')).toEqual(['2026-12-12', '2026-12-18', 7]);
+  });
+
+  it('puts today in the middle once the goal is more than 3 days old', () => {
+    expect(ends('2026-12-11', '2027-01-09')).toEqual(['2026-12-12', '2026-12-18', 7]);
+    const days = checkInStripDays('2026-06-01', null, today);
+    expect(days).toHaveLength(7);
+    expect(days[3]).toBe(today);
+  });
+
+  it('stops on the last day of a goal that is about to end', () => {
+    expect(ends('2026-11-01', '2026-12-16')).toEqual(['2026-12-10', '2026-12-16', 7]);
+  });
+
+  it('shows only its own days for a goal shorter than 7 days', () => {
+    expect(ends('2026-12-14', '2026-12-16')).toEqual(['2026-12-14', '2026-12-16', 3]);
+  });
+
+  it('shows the first 7 days of a goal that has not started', () => {
+    expect(ends('2026-12-20', '2027-01-18')).toEqual(['2026-12-20', '2026-12-26', 7]);
   });
 });
 

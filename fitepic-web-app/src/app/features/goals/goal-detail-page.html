@@ -103,7 +103,7 @@
     }
 
     @if (isMeals() && isActive()) {
-      <app-meal-check-in class="meal-check-in" (changed)="refresh()" />
+      <app-meal-check-in class="meal-check-in" [goal]="g" (changed)="refresh()" />
     }
 
     @if (isCustom() && isActive()) {
@@ -118,16 +118,23 @@
     <mat-card class="progress-card">
       <mat-card-content>
         <div class="progress-headline">{{ progress() }}</div>
-        <div
-          class="goal-bar"
-          role="progressbar"
-          aria-valuemin="0"
-          aria-valuemax="100"
-          [attr.aria-valuenow]="percent()"
-          [attr.aria-label]="progress()"
-        >
-          <span class="goal-bar-fill" [style.width.%]="percent()"></span>
-        </div>
+        @if (markers(); as m) {
+          <app-goal-markers [markers]="m" [label]="progress()" />
+        } @else if (!isStreak()) {
+          <div
+            class="goal-bar"
+            role="progressbar"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            [attr.aria-valuenow]="percent()"
+            [attr.aria-label]="progress()"
+          >
+            <span class="goal-bar-fill" [style.width.%]="percent()"></span>
+          </div>
+        }
+        @if (percentLine(); as line) {
+          <p class="progress-percent">{{ line }}</p>
+        }
         @if (detail(); as d) {
           <p class="progress-detail">{{ d }}</p>
         }
@@ -244,9 +251,13 @@
               <li class="period-row" [class]="'tone-' + row.tone">
                 <span class="period-label">{{ row.label }}</span>
                 <span class="period-progress">
-                  <span class="goal-bar">
-                    <span class="goal-bar-fill" [style.width.%]="row.percent"></span>
-                  </span>
+                  @if (row.days; as days) {
+                    <app-goal-markers class="period-days" [markers]="days" [label]="row.count" />
+                  } @else {
+                    <span class="goal-bar">
+                      <span class="goal-bar-fill" [style.width.%]="row.percent"></span>
+                    </span>
+                  }
                   <span class="period-count">{{ row.count }}</span>
                 </span>
                 <span class="goal-chip">{{ row.stateLabel }}</span>

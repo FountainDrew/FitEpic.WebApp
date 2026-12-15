@@ -99,6 +99,14 @@ export type { ConnectionsIdDelete$Params as ConnectionsIdDelete$Params } from '.
 export { connectionsIdDelete as connectionsIdDelete } from './fn/mobile-connections/connections-id-delete';
 export type { ApiMobileConnectionsIdDelete$Params as ApiMobileConnectionsIdDelete$Params } from './fn/mobile-connections/api-mobile-connections-id-delete';
 export { apiMobileConnectionsIdDelete as apiMobileConnectionsIdDelete } from './fn/mobile-connections/api-mobile-connections-id-delete';
+export type { ApiMobileGoalsSyncGet$Params as ApiMobileGoalsSyncGet$Params } from './fn/mobile-goals/api-mobile-goals-sync-get';
+export { apiMobileGoalsSyncGet as apiMobileGoalsSyncGet } from './fn/mobile-goals/api-mobile-goals-sync-get';
+export type { ApiMobileGoalsSyncPost$Params as ApiMobileGoalsSyncPost$Params } from './fn/mobile-goals/api-mobile-goals-sync-post';
+export { apiMobileGoalsSyncPost as apiMobileGoalsSyncPost } from './fn/mobile-goals/api-mobile-goals-sync-post';
+export type { ApiMobileMealCheckInsSyncGet$Params as ApiMobileMealCheckInsSyncGet$Params } from './fn/mobile-meal-check-ins/api-mobile-meal-check-ins-sync-get';
+export { apiMobileMealCheckInsSyncGet as apiMobileMealCheckInsSyncGet } from './fn/mobile-meal-check-ins/api-mobile-meal-check-ins-sync-get';
+export type { ApiMobileMealCheckInsSyncPost$Params as ApiMobileMealCheckInsSyncPost$Params } from './fn/mobile-meal-check-ins/api-mobile-meal-check-ins-sync-post';
+export { apiMobileMealCheckInsSyncPost as apiMobileMealCheckInsSyncPost } from './fn/mobile-meal-check-ins/api-mobile-meal-check-ins-sync-post';
 export type { ApiMobileQuotesTodayStateGet$Params as ApiMobileQuotesTodayStateGet$Params } from './fn/mobile-quotes/api-mobile-quotes-today-state-get';
 export { apiMobileQuotesTodayStateGet as apiMobileQuotesTodayStateGet } from './fn/mobile-quotes/api-mobile-quotes-today-state-get';
 export type { ApiMobileQuotesTodayGet$Params as ApiMobileQuotesTodayGet$Params } from './fn/mobile-quotes/api-mobile-quotes-today-get';
@@ -153,6 +161,10 @@ export type { StandardExercisesGet$Params as StandardExercisesGet$Params } from 
 export { standardExercisesGet as standardExercisesGet } from './fn/mobile-standard-exercises/standard-exercises-get';
 export type { ApiMobileStandardexercisesGet$Params as ApiMobileStandardexercisesGet$Params } from './fn/mobile-standard-exercises/api-mobile-standardexercises-get';
 export { apiMobileStandardexercisesGet as apiMobileStandardexercisesGet } from './fn/mobile-standard-exercises/api-mobile-standardexercises-get';
+export type { ApiMobileWeighInsSyncGet$Params as ApiMobileWeighInsSyncGet$Params } from './fn/mobile-weigh-ins/api-mobile-weigh-ins-sync-get';
+export { apiMobileWeighInsSyncGet as apiMobileWeighInsSyncGet } from './fn/mobile-weigh-ins/api-mobile-weigh-ins-sync-get';
+export type { ApiMobileWeighInsSyncPost$Params as ApiMobileWeighInsSyncPost$Params } from './fn/mobile-weigh-ins/api-mobile-weigh-ins-sync-post';
+export { apiMobileWeighInsSyncPost as apiMobileWeighInsSyncPost } from './fn/mobile-weigh-ins/api-mobile-weigh-ins-sync-post';
 export type { WorkoutsParsePost$Params as WorkoutsParsePost$Params } from './fn/mobile-workouts/workouts-parse-post';
 export { workoutsParsePost as workoutsParsePost } from './fn/mobile-workouts/workouts-parse-post';
 export type { ApiMobileWorkoutsParsePost$Params as ApiMobileWorkoutsParsePost$Params } from './fn/mobile-workouts/api-mobile-workouts-parse-post';

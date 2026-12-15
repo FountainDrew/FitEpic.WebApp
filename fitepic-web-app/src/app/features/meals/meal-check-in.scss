@@ -5,6 +5,14 @@
   background: var(--fe-surface);
 }
 
+.meal-box-embedded {
+  padding: 12px 0 0;
+  border: 0;
+  border-top: 1px solid var(--fe-border);
+  border-radius: 0;
+  background: transparent;
+}
+
 .meal-message {
   margin: 0;
   font-size: 13px;

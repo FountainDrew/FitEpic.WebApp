@@ -1,0 +1,12 @@
+<div
+  class="goal-markers"
+  [class.goal-markers-pills]="markers().shape === 'pill'"
+  role="img"
+  [attr.aria-label]="label()"
+>
+  @for (marker of markers().markers; track $index) {
+    <span class="marker" [class]="'marker-' + marker.state">
+      <span class="marker-fill" [style.width.%]="marker.fill"></span>
+    </span>
+  }
+</div>

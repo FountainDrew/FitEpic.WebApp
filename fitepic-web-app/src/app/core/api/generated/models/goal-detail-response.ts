@@ -114,7 +114,8 @@ export interface GoalDetailResponse {
   periodCount?: number | null;
 
   /**
-   * Every period of a Frequency goal, in order. Empty for every other goal.
+   * Every period of a Frequency goal, in order, each with its active days, target days and
+   * state, for drawing one marker per period. Empty for every other goal.
    */
   periods: Array<GoalPeriodResponse>;
 

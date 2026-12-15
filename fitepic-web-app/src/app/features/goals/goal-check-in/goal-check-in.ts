@@ -1,15 +1,16 @@
-import { Component, inject, input, linkedSignal, output, signal } from '@angular/core';
+import { Component, computed, inject, input, linkedSignal, output, signal } from '@angular/core';
 
 import { MatSnackBar } from '@angular/material/snack-bar';
 
 import { getWebAppErrorCode, getWebAppErrorMessage } from '../../../core/api/error-code';
 import { GoalDetailResponse } from '../../../core/api/generated/models/goal-detail-response';
+import { checkInStripDays } from '../../../core/goals/goal-display';
 import { GoalsService } from '../../../core/goals/goals.service';
 import { DayCheckIn } from '../../../shared/day-check-in/day-check-in';
 
 /**
- * The check-in control of a custom goal: today, plus the days before it that
- * can still be changed. Saves each change itself and emits the goal as the API
+ * The check-in control of a custom goal: today, with the strip of days around
+ * it. Saves each change itself and emits the goal as the API
  * returns it, which may by then be achieved.
  */
 @Component({
@@ -21,6 +22,7 @@ import { DayCheckIn } from '../../../shared/day-check-in/day-check-in';
         heading="Check in"
         prompt="Check in on the days you do it."
         [today]="goal().progress.asOf"
+        [days]="days()"
         [earliest]="earliest"
         [checked]="checked()"
         [saving]="saving()"
@@ -42,6 +44,11 @@ export class GoalCheckIn {
 
   /** An active custom goal. Nothing is shown once it has no date left to check in for. */
   readonly goal = input.required<GoalDetailResponse>();
+
+  protected readonly days = computed(() => {
+    const goal = this.goal();
+    return checkInStripDays(goal.startDate, goal.endDate, goal.progress.asOf);
+  });
 
   /** The goal after a check-in was made or undone. */
   readonly updated = output<GoalDetailResponse>();

@@ -36,13 +36,12 @@
         <a mat-button color="primary" routerLink="/goals">Set a goal</a>
       </div>
     } @else {
-      @if (hasMealGoal()) {
-        <app-meal-check-in class="goals-card-meals" (changed)="reload()" />
-      }
       <div class="goals-card-grid">
         @for (goal of shown(); track goal.id) {
-          <div class="goals-card-item">
-            <app-goal-card [goal]="goal" />
+          <app-goal-card [goal]="goal">
+            @if (goal.measure === 'MealLoggingDay') {
+              <app-meal-check-in [embedded]="true" [goal]="goal" (changed)="reload()" />
+            }
             @if (goal.measure === 'Custom' && goal.earliestCheckInDate) {
               @if (goal.checkedInToday) {
                 <button
@@ -69,7 +68,7 @@
                 </button>
               }
             }
-          </div>
+          </app-goal-card>
         }
       </div>
     }

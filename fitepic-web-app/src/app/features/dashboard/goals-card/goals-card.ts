@@ -39,10 +39,6 @@ export class GoalsCard implements OnInit {
   protected readonly savingIds = signal<ReadonlySet<string>>(new Set());
 
   protected readonly shown = computed(() => (this.active() ?? []).slice(0, MAX_GOALS));
-  /** The check-in control is offered while any active goal counts meal check-ins. */
-  protected readonly hasMealGoal = computed(() =>
-    (this.active() ?? []).some((g) => g.measure === 'MealLoggingDay'),
-  );
   protected readonly moreCount = computed(() =>
     Math.max(0, (this.active()?.length ?? 0) - MAX_GOALS),
   );

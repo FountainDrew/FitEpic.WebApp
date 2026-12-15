@@ -4,7 +4,7 @@ import { GoalPeriodResponse } from '../api/generated/models/goal-period-response
 import { GoalPeriodState } from '../api/generated/models/goal-period-state';
 import { GoalResponse } from '../api/generated/models/goal-response';
 import { WeightUnit } from '../api/generated/models/weight-unit';
-import { parseIsoDate } from '../dates/iso-date';
+import { addDaysIso, isoDateRange, parseIsoDate } from '../dates/iso-date';
 import { formatBodyWeight } from '../weight/weight-display';
 
 /**
@@ -239,6 +239,132 @@ export function progressDetail(goal: GoalResponse): string | null {
 
 function currentPeriodText(period: GoalPeriod, current: GoalPeriodResponse): string {
   return `This ${periodNoun(period)}: ${current.activeDays} of ${current.targetDays} ${dayNoun(current.targetDays)}`;
+}
+
+/** A goal with more days or periods than this keeps the progress bar. */
+export const MAX_GOAL_MARKERS = 60;
+
+/** A period row with a larger target than this keeps its small bar. */
+export const MAX_PERIOD_DAY_MARKERS = 31;
+
+export type GoalMarkerState = 'done' | 'missed' | 'current' | 'upcoming';
+
+export interface GoalMarker {
+  state: GoalMarkerState;
+  /** How much of the marker is filled, 0 to 100. A dot is either 0 or 100. */
+  fill: number;
+}
+
+/** Progress drawn as separate markers: a dot per day, or a pill per period. */
+export interface GoalMarkers {
+  shape: 'dot' | 'pill';
+  markers: GoalMarker[];
+}
+
+/**
+ * The markers that replace the progress bar: one dot per day of a streak goal,
+ * one pill per period of a frequency goal, each pill filled by the share of
+ * its target that is done. Null when the goal keeps the bar: a target-value
+ * goal, or one with more than {@link MAX_GOAL_MARKERS} days or periods.
+ */
+export function goalMarkers(goal: GoalResponse): GoalMarkers | null {
+  if (goal.rule === 'Streak') {
+    const target = goal.targetDays ?? 0;
+    if (target < 1 || target > MAX_GOAL_MARKERS) return null;
+    const p = goal.progress;
+    const done = Math.min(p.streakDays ?? 0, target);
+    // The first day not yet counted is ringed while it is still today.
+    const nextIsToday =
+      goal.status === 'Active' && !p.brokenOn && addDaysIso(goal.startDate, done) === p.asOf;
+    const markers: GoalMarker[] = [];
+    for (let i = 0; i < target; i++) {
+      if (i < done) markers.push({ state: 'done', fill: 100 });
+      else if (i === done && p.brokenOn) markers.push({ state: 'missed', fill: 100 });
+      else if (i === done && nextIsToday) markers.push({ state: 'current', fill: 0 });
+      else markers.push({ state: 'upcoming', fill: 0 });
+    }
+    return { shape: 'dot', markers };
+  }
+
+  if (goal.rule === 'Frequency') {
+    const periods = goal.periods ?? [];
+    if (periods.length === 0 || periods.length > MAX_GOAL_MARKERS) return null;
+    return {
+      shape: 'pill',
+      markers: periods.map((period) => ({
+        state:
+          period.state === 'Met'
+            ? 'done'
+            : period.state === 'Missed'
+              ? 'missed'
+              : period.state === 'InProgress'
+                ? 'current'
+                : 'upcoming',
+        fill: period.state === 'Met' ? 100 : periodPercent(period),
+      })),
+    };
+  }
+
+  return null;
+}
+
+/** How much of a period's target is done, 0 to 100. */
+export function periodPercent(period: GoalPeriodResponse): number {
+  if (period.targetDays <= 0) return 0;
+  return Math.max(0, Math.min(100, Math.round((period.activeDays / period.targetDays) * 100)));
+}
+
+/**
+ * One dot per target day of a single period, filled for the days done. Null
+ * when the target is over {@link MAX_PERIOD_DAY_MARKERS} days.
+ */
+export function periodDayMarkers(period: GoalPeriodResponse): GoalMarkers | null {
+  if (period.targetDays < 1 || period.targetDays > MAX_PERIOD_DAY_MARKERS) return null;
+  const markers: GoalMarker[] = [];
+  for (let i = 0; i < period.targetDays; i++) {
+    markers.push(
+      i < period.activeDays
+        ? { state: period.state === 'Missed' ? 'missed' : 'done', fill: 100 }
+        : { state: 'upcoming', fill: 0 },
+    );
+  }
+  return { shape: 'dot', markers };
+}
+
+/**
+ * "You're 70% of the way there", for an active goal that can still be met and
+ * is between 1 and 99 percent. Null for every other goal.
+ */
+export function percentLine(goal: GoalResponse): string | null {
+  if (goalTone(goal) !== 'active') return null;
+  const percent = Math.floor(goal.progress.percentComplete);
+  return percent >= 1 && percent <= 99 ? `You're ${percent}% of the way there` : null;
+}
+
+/** How many days a check-in strip shows. */
+export const CHECK_IN_STRIP_DAYS = 7;
+
+/**
+ * The days a goal's check-in strip shows, oldest first. It starts on the
+ * goal's first day while that day is within 3 days of today; after that today
+ * is the middle day. It never runs past the goal's last day, so a goal shorter
+ * than 7 days shows only its own days.
+ */
+export function checkInStripDays(
+  startDate: string,
+  endDate: string | null | undefined,
+  today: string,
+): string[] {
+  const span = CHECK_IN_STRIP_DAYS - 1;
+  const centred = addDaysIso(today, -Math.floor(CHECK_IN_STRIP_DAYS / 2));
+  let first = centred > startDate ? centred : startDate;
+  let last = addDaysIso(first, span);
+  if (endDate && last > endDate) {
+    last = endDate;
+    const back = addDaysIso(last, -span);
+    first = back > startDate ? back : startDate;
+  }
+  return first <= last ? isoDateRange(first, last) : [];
 }
 
 export function periodStateLabel(state: GoalPeriodState): string {

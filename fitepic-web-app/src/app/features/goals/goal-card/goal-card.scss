@@ -17,16 +17,41 @@
   border-radius: 12px;
   background: var(--fe-surface);
   color: var(--fe-text);
-  text-decoration: none;
   transition:
     box-shadow 120ms ease,
     border-color 120ms ease;
 
-  &:hover,
-  &:focus-visible {
+  &:has(.goal-card-link:hover),
+  &:has(.goal-card-link:focus-visible) {
     border-color: var(--goal-tone);
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-    outline: none;
+  }
+}
+
+// The goal itself is the link. Controls a host projects into the card sit under it, outside
+// the link, so using one does not open the goal.
+.goal-card-link {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 12px;
+  color: inherit;
+  text-decoration: none;
+  outline: none;
+}
+
+.goal-card-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+
+  &:empty {
+    display: none;
+  }
+
+  ::ng-deep > app-meal-check-in {
+    align-self: stretch;
   }
 }
 
@@ -51,6 +76,12 @@
 
 .goal-card-rule {
   margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--fe-text-muted);
+}
+
+.goal-card-percent {
+  margin: -4px 0 0;
   font-size: 13px;
   color: var(--fe-text-muted);
 }

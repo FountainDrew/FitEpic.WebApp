@@ -8,6 +8,14 @@
   background: var(--fe-surface);
 }
 
+:host(.embedded) {
+  padding: 12px 0 0;
+  border: 0;
+  border-top: 1px solid var(--fe-border);
+  border-radius: 0;
+  background: transparent;
+}
+
 .check-in-today {
   display: flex;
   flex-wrap: wrap;
@@ -32,7 +40,6 @@
 
 .check-in-days {
   display: grid;
-  grid-template-columns: repeat(8, minmax(0, 1fr));
   gap: 6px;
   margin: 0;
   padding: 0;
@@ -66,6 +73,10 @@
     opacity: 0.6;
     cursor: default;
   }
+}
+
+.check-in-day-locked:disabled {
+  opacity: 0.45;
 }
 
 .check-in-day-weekday {

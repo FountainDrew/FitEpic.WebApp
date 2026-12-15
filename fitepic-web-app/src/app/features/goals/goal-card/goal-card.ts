@@ -3,12 +3,15 @@ import { RouterLink } from '@angular/router';
 
 import { GoalResponse } from '../../../core/api/generated/models/goal-response';
 import {
+  goalMarkers,
   goalTone,
+  percentLine,
   progressDetail,
   progressText,
   ruleSentence,
   statusLabel,
 } from '../../../core/goals/goal-display';
+import { GoalMarkers } from '../goal-markers/goal-markers';
 
 /**
  * One goal as a card that links to its detail page. Used by the goals page,
@@ -16,7 +19,7 @@ import {
  */
 @Component({
   selector: 'app-goal-card',
-  imports: [RouterLink],
+  imports: [RouterLink, GoalMarkers],
   templateUrl: './goal-card.html',
   styleUrl: './goal-card.scss',
 })
@@ -30,6 +33,10 @@ export class GoalCard {
   protected readonly percent = computed(() =>
     Math.max(0, Math.min(100, this.goal().progress.percentComplete)),
   );
+
+  /** Dots or pills that replace the bar; null when the goal keeps the bar. */
+  protected readonly markers = computed(() => goalMarkers(this.goal()));
+  protected readonly percentLine = computed(() => percentLine(this.goal()));
 
   /** The rule in plain language, shown only when the athlete gave the goal its own name. */
   protected readonly rule = computed(() =>

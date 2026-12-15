@@ -1,9 +1,9 @@
 @if (loading()) {
-  <section class="meal-box" aria-label="Meal logging">
+  <section class="meal-box" [class.meal-box-embedded]="embedded()" aria-label="Meal logging">
     <span class="skeleton skeleton-strip" aria-hidden="true"></span>
   </section>
 } @else if (error()) {
-  <section class="meal-box" aria-label="Meal logging">
+  <section class="meal-box" [class.meal-box-embedded]="embedded()" aria-label="Meal logging">
     <p class="meal-message">
       Could not load your meal check-ins.
       <button mat-button color="primary" type="button" (click)="retry()">Retry</button>
@@ -17,7 +17,9 @@
     checkedText="meals logged"
     uncheckedText="not logged"
     [today]="todayIso"
+    [days]="days()"
     [earliest]="earliest() ?? todayIso"
+    [embedded]="embedded()"
     [checked]="checked()"
     [saving]="saving()"
     (toggled)="toggle($event)"

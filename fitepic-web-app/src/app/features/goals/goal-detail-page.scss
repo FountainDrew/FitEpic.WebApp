@@ -130,6 +130,13 @@ mat-card {
   color: var(--fe-text);
 }
 
+.progress-percent {
+  margin: 12px 0 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--fe-text);
+}
+
 .progress-detail {
   margin: 12px 0 0;
   font-size: 14px;
@@ -260,7 +267,8 @@ mat-card {
   align-items: center;
   gap: 12px;
 
-  .goal-bar {
+  .goal-bar,
+  .period-days {
     flex: 1 1 auto;
     min-width: 40px;
   }
