@@ -341,6 +341,58 @@ export function percentLine(goal: GoalResponse): string | null {
   return percent >= 1 && percent <= 99 ? `You're ${percent}% of the way there` : null;
 }
 
+/** How a body-weight goal with an end date stands against its plan, ready to show. */
+export interface GoalPaceDisplay {
+  tone: 'ahead' | 'on' | 'behind';
+  /** "Ahead of pace", "On pace" or "Behind pace". */
+  label: string;
+  /** What the athlete needs to do each week, in a sentence. */
+  line: string;
+  /** Where the plan puts the athlete today on the progress bar, 0 to 100. */
+  tickPercent: number;
+  /** The plan's weekly change with its unit: "1.2 lb". */
+  weeklyChange: string;
+  /** "to lose each week" or "to gain each week". */
+  weeklyNote: string;
+}
+
+/**
+ * Pace wording for a body-weight goal with an end date. Null for every goal
+ * the API reports no pace for.
+ */
+export function paceDisplay(goal: GoalResponse): GoalPaceDisplay | null {
+  const pace = goal.progress.pace;
+  if (!pace || goal.targetValue == null || !goal.endDate) return null;
+
+  const gaining = goal.direction === 'AtLeast';
+  const verb = gaining ? 'Gain' : 'Lose';
+  const target = formatBodyWeight(goal.targetValue, goal.unit);
+  const by = formatDate(goal.endDate);
+  const required = formatBodyWeight(pace.requiredWeeklyChange, goal.unit);
+  const remaining = formatBodyWeight(pace.remainingWeeklyChange, goal.unit);
+
+  let line: string;
+  if (pace.daysLeft < 7) {
+    const left =
+      pace.daysLeft === 0 ? 'today' : pace.daysLeft === 1 ? 'in 1 day' : `in ${pace.daysLeft} days`;
+    line = `${remaining} to go to reach ${target} ${left}`;
+  } else if (pace.state === 'Behind') {
+    line = `${verb} ${remaining} a week from here to reach ${target} by ${by}`;
+  } else {
+    line = `${verb} ${required} a week to reach ${target} by ${by}`;
+  }
+
+  return {
+    tone: pace.state === 'Ahead' ? 'ahead' : pace.state === 'Behind' ? 'behind' : 'on',
+    label:
+      pace.state === 'Ahead' ? 'Ahead of pace' : pace.state === 'Behind' ? 'Behind pace' : 'On pace',
+    line,
+    tickPercent: Math.max(0, Math.min(100, pace.expectedPercent)),
+    weeklyChange: required,
+    weeklyNote: gaining ? 'to gain each week' : 'to lose each week',
+  };
+}
+
 /** How many days a check-in strip shows. */
 export const CHECK_IN_STRIP_DAYS = 7;
 

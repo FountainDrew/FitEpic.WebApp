@@ -9,6 +9,16 @@ export interface TrendPoint {
   value: number;
 }
 
+/** A straight planned line from one weight on one date to another on a later date. */
+export interface TrendPlan {
+  /** ISO date `YYYY-MM-DD`. */
+  startDate: string;
+  startValue: number;
+  /** ISO date `YYYY-MM-DD`. */
+  endDate: string;
+  endValue: number;
+}
+
 interface PlottedPoint extends TrendPoint {
   x: number;
   y: number;
@@ -34,8 +44,10 @@ const FULL_DATE_FORMAT = new Intl.DateTimeFormat(undefined, {
 
 /**
  * Body weight over time as a single line, with an optional dashed target
- * line. One series, so there is no legend: the card around it names it. The
- * list of weigh-ins shown with the chart is its table view.
+ * line and an optional dotted plan line running from a starting weight to the
+ * target. The weigh-ins are the only data series; the two reference lines are
+ * labelled on the plot, so there is no legend. The list of weigh-ins shown
+ * with the chart is its table view.
  */
 @Component({
   selector: 'app-weight-trend-chart',
@@ -67,6 +79,11 @@ const FULL_DATE_FORMAT = new Intl.DateTimeFormat(undefined, {
             <text class="target-text" [attr.x]="right" [attr.y]="m.targetLabelY" text-anchor="end">
               {{ m.targetLabel }}
             </text>
+          }
+
+          @if (m.plan; as plan) {
+            <line class="plan" [attr.x1]="plan.x1" [attr.y1]="plan.y1" [attr.x2]="plan.x2" [attr.y2]="plan.y2" />
+            <text class="target-text" [attr.x]="plan.x1 + 6" [attr.y]="plan.labelY">Plan</text>
           }
 
           @if (m.path) {
@@ -128,6 +145,12 @@ const FULL_DATE_FORMAT = new Intl.DateTimeFormat(undefined, {
         stroke-width: 1.5;
         stroke-dasharray: 6 4;
       }
+      .plan {
+        stroke: var(--fe-text-muted);
+        stroke-width: 1.5;
+        stroke-dasharray: 2 5;
+        stroke-linecap: round;
+      }
       .line {
         fill: none;
         stroke: var(--fe-accent);
@@ -178,6 +201,8 @@ export class WeightTrendChart {
   readonly points = input.required<TrendPoint[]>();
   /** A target weight to draw as a reference line, in the same unit as the points. */
   readonly target = input<number | null>(null);
+  /** A planned line to draw behind the weigh-ins, in the same unit. The time axis stretches to cover it. */
+  readonly plan = input<TrendPlan | null>(null);
   /** "lb" or "kg". */
   readonly unit = input('lb');
 
@@ -200,6 +225,8 @@ export class WeightTrendChart {
     const target = this.target();
     const values = sorted.map((p) => p.value);
     if (target !== null) values.push(target);
+    const plan = this.plan();
+    if (plan) values.push(plan.startValue, plan.endValue);
     const ticks = niceTicks(Math.min(...values), Math.max(...values));
     const yMin = ticks[0];
     const yMax = ticks[ticks.length - 1];
@@ -207,8 +234,14 @@ export class WeightTrendChart {
       this.bottom - ((value - yMin) / (yMax - yMin)) * (this.bottom - this.top);
 
     const times = sorted.map((p) => parseIsoDate(p.date).getTime());
-    const tMin = times[0];
-    const tSpan = times[times.length - 1] - tMin;
+    // With a plan, the axis runs from the earlier start to the later end, so the weigh-ins
+    // sit where they fall along the plan.
+    const planStart = plan ? parseIsoDate(plan.startDate).getTime() : null;
+    const planEnd = plan ? parseIsoDate(plan.endDate).getTime() : null;
+    const tMin = planStart !== null ? Math.min(times[0], planStart) : times[0];
+    const tMax =
+      planEnd !== null ? Math.max(times[times.length - 1], planEnd) : times[times.length - 1];
+    const tSpan = tMax - tMin;
     const toX = (time: number): number =>
       tSpan === 0
         ? (this.left + this.right) / 2
@@ -225,11 +258,23 @@ export class WeightTrendChart {
     const last = points[points.length - 1];
     const xTicks =
       tSpan === 0
-        ? [{ x: first.x, label: DATE_FORMAT.format(times[0]), anchor: 'middle' }]
+        ? [{ x: first.x, label: DATE_FORMAT.format(tMin), anchor: 'middle' }]
         : [
-            { x: this.left, label: DATE_FORMAT.format(times[0]), anchor: 'start' },
-            { x: this.right, label: DATE_FORMAT.format(times[times.length - 1]), anchor: 'end' },
+            { x: this.left, label: DATE_FORMAT.format(tMin), anchor: 'start' },
+            { x: this.right, label: DATE_FORMAT.format(tMax), anchor: 'end' },
           ];
+
+    const planLine =
+      plan && planStart !== null && planEnd !== null && planEnd > planStart
+        ? {
+            x1: toX(planStart),
+            y1: toY(plan.startValue),
+            x2: toX(planEnd),
+            y2: toY(plan.endValue),
+            // Clear of the line: above its start when it falls away, below when it rises.
+            labelY: toY(plan.startValue) + (plan.endValue <= plan.startValue ? -8 : 16),
+          }
+        : null;
 
     const targetY = target !== null ? toY(target) : null;
     return {
@@ -239,13 +284,18 @@ export class WeightTrendChart {
       yTicks: ticks.map((value) => ({ value, y: toY(value), label: trim(value) })),
       xTicks,
       targetY,
+      plan: planLine,
       // Above the line, unless that would run off the top of the plot.
       targetLabelY: targetY !== null ? (targetY - this.top < 18 ? targetY + 16 : targetY - 6) : 0,
       targetLabel: target !== null ? `Target ${trim(target)} ${unit}` : '',
       summary:
         `Body weight from ${fullDate(first.date)} to ${fullDate(last.date)}: ` +
         `${first.label} to ${last.label}` +
-        (target !== null ? `, target ${trim(target)} ${unit}.` : '.'),
+        (target !== null ? `, target ${trim(target)} ${unit}` : '') +
+        (plan && planLine
+          ? `, with a planned line from ${trim(plan.startValue)} ${unit} on ${fullDate(plan.startDate)} ` +
+            `to ${trim(plan.endValue)} ${unit} on ${fullDate(plan.endDate)}.`
+          : '.'),
     };
   });
 

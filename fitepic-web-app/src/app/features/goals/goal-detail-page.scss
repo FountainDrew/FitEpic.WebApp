@@ -137,6 +137,11 @@ mat-card {
   color: var(--fe-text);
 }
 
+.progress-pace {
+  margin-top: 12px;
+  font-size: 14px;
+}
+
 .progress-detail {
   margin: 12px 0 0;
   font-size: 14px;
@@ -351,7 +356,7 @@ mat-card {
 
 .value-stats {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
   gap: 16px;
   margin: 0;
 }

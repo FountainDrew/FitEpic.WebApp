@@ -11381,6 +11381,67 @@
         ],
         "type": "string"
       },
+      "GoalPaceResponse": {
+        "required": [
+          "daysLeft",
+          "expectedPercent",
+          "expectedValue",
+          "remainingWeeklyChange",
+          "requiredWeeklyChange",
+          "state"
+        ],
+        "type": "object",
+        "properties": {
+          "state": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GoalPaceState"
+              }
+            ],
+            "description": "`Behind` when the current weight is short of the plan's weight for today by more\r\n            than half of FitEpic.Api.Models.WebApp.Response.GoalPaceResponse.RequiredWeeklyChange; `Ahead` when it is past it by more\r\n            than that; otherwise `OnPace`. With no weigh-in since the start, the starting\r\n            weight is used as the current weight."
+          },
+          "requiredWeeklyChange": {
+            "type": "number",
+            "description": "The change the plan asks for each week, from the start date to the end date, in the\r\ngoal's `unit`, rounded to one decimal place. Always positive: the goal's\r\n`direction` says whether it is a loss (`AtMost`) or a gain (`AtLeast`).",
+            "format": "double",
+            "example": 1.2
+          },
+          "expectedValue": {
+            "type": "number",
+            "description": "The weight the plan puts the athlete at on the progress `asOf` day, in the goal's `unit`.",
+            "format": "double",
+            "example": 191.4
+          },
+          "expectedPercent": {
+            "type": "integer",
+            "description": "How far along the plan is on the progress `asOf` day, 0 to 100, on the same scale\r\nas `percentComplete`: where to mark the plan on the progress bar.",
+            "format": "int32",
+            "example": 40
+          },
+          "remainingWeeklyChange": {
+            "type": "number",
+            "description": "The change needed each week from now to reach the target by the end date, in the\r\ngoal's `unit`, rounded to one decimal place. When FitEpic.Api.Models.WebApp.Response.GoalPaceResponse.DaysLeft is under\r\n7 it is the whole amount still to go. Never negative.",
+            "format": "double",
+            "example": 1.6
+          },
+          "daysLeft": {
+            "type": "integer",
+            "description": "Days from the progress `asOf` day to the goal's end date. Zero on the end date.",
+            "format": "int32",
+            "example": 42
+          }
+        },
+        "additionalProperties": false,
+        "description": "A body-weight goal's position against its plan: a straight line from the starting weight\r\non the start date to the target on the end date. Weights are in the goal's `unit`."
+      },
+      "GoalPaceState": {
+        "enum": [
+          "Ahead",
+          "OnPace",
+          "Behind"
+        ],
+        "type": "string"
+      },
       "GoalPeriod": {
         "enum": [
           "Week",
@@ -11527,6 +11588,15 @@
             "format": "date",
             "nullable": true,
             "example": "2026-12-20"
+          },
+          "pace": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GoalPaceResponse"
+              }
+            ],
+            "description": "`BodyWeight` goals with an end date: how the athlete stands against a straight\r\n            line from the starting weight on the start date to the target on the end date. Null for\r\n            every other goal, including a `BodyWeight` goal with no end date. Also null when\r\n            the goal has no starting weight yet, has not started, is no longer Active, or started\r\n            from a weight that already met the target.",
+            "nullable": true
           }
         },
         "additionalProperties": false,

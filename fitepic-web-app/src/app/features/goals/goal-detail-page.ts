@@ -23,6 +23,7 @@ import {
   GoalMarkers as GoalMarkerSet,
   goalTone,
   isTargetValueGoal,
+  paceDisplay,
   percentLine,
   periodDayMarkers,
   periodLabel,
@@ -127,6 +128,8 @@ export class GoalDetailPage {
     return g && g.rule !== 'Streak' ? goalMarkers(g) : null;
   });
   protected readonly percentLine = computed(() => (this.goal() ? percentLine(this.goal()!) : null));
+  /** A body-weight goal with an end date: where it stands against its plan. */
+  protected readonly pace = computed(() => (this.goal() ? paceDisplay(this.goal()!) : null));
   protected readonly rule = computed(() => {
     const g = this.goal();
     return g?.hasCustomName ? ruleSentence(g) : null;
@@ -164,6 +167,7 @@ export class GoalDetailPage {
     const show = (value: number | null | undefined): string =>
       value != null ? formatGoalValue(g.measure, value, g.unit) : '–';
     if (g.measure === 'BodyWeight') {
+      const pace = this.pace();
       return [
         {
           label: 'Starting weight',
@@ -180,6 +184,9 @@ export class GoalDetailPage {
           value: show(g.targetValue),
           note: g.direction === 'AtLeast' ? 'or more' : 'or less',
         },
+        ...(pace
+          ? [{ label: 'Weekly pace', value: pace.weeklyChange, note: pace.weeklyNote }]
+          : []),
       ];
     }
     const reps = g.targetReps ? (g.targetReps === 1 ? 'for 1 rep' : `for ${g.targetReps} reps`) : null;
@@ -227,6 +234,19 @@ export class GoalDetailPage {
     const g = this.goal();
     if (!g || g.measure !== 'BodyWeight') return [];
     return (g.results ?? []).map((r) => ({ date: r.date, value: r.value }));
+  });
+  /** The straight line from the starting weight to the target, while the goal has a pace. */
+  protected readonly weightPlan = computed(() => {
+    const g = this.goal();
+    if (!g?.progress.pace || !g.endDate || g.targetValue == null || g.progress.baselineValue == null) {
+      return null;
+    }
+    return {
+      startDate: g.startDate,
+      startValue: g.progress.baselineValue,
+      endDate: g.endDate,
+      endValue: g.targetValue,
+    };
   });
   protected readonly weightUnitText = computed(() => unitLabel(this.goal()?.unit));
 

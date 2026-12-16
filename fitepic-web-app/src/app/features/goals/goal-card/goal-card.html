@@ -13,20 +13,31 @@
     @if (markers(); as m) {
       <app-goal-markers [markers]="m" [label]="progress()" />
     } @else {
-      <div
-        class="goal-bar"
-        role="progressbar"
-        aria-valuemin="0"
-        aria-valuemax="100"
-        [attr.aria-valuenow]="percent()"
-        [attr.aria-label]="progress()"
-      >
-        <span class="goal-bar-fill" [style.width.%]="percent()"></span>
+      <div class="goal-bar-track">
+        <div
+          class="goal-bar"
+          role="progressbar"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          [attr.aria-valuenow]="percent()"
+          [attr.aria-label]="progress()"
+        >
+          <span class="goal-bar-fill" [style.width.%]="percent()"></span>
+        </div>
+        @if (pace(); as p) {
+          <span class="goal-bar-tick" [style.left.%]="p.tickPercent" aria-hidden="true"></span>
+        }
       </div>
     }
 
     @if (percentLine(); as line) {
       <p class="goal-card-percent">{{ line }}</p>
+    }
+    @if (pace(); as p) {
+      <p class="goal-pace" [class]="'goal-pace-' + p.tone">
+        <span class="goal-pace-chip">{{ p.label }}</span>
+        <span>{{ p.line }}</span>
+      </p>
     }
 
     <div class="goal-card-progress">

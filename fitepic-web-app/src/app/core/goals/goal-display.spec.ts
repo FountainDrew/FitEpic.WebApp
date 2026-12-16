@@ -7,6 +7,7 @@ import {
   formatTime,
   goalMarkers,
   goalTone,
+  paceDisplay,
   percentLine,
   periodDayMarkers,
   progressDetail,
@@ -465,6 +466,82 @@ describe('goal-display: check-in strip', () => {
 
   it('shows the first 7 days of a goal that has not started', () => {
     expect(ends('2026-12-20', '2027-01-18')).toEqual(['2026-12-20', '2026-12-26', 7]);
+  });
+});
+
+describe('goal-display: pace', () => {
+  function weightGoal(
+    state: 'Ahead' | 'OnPace' | 'Behind',
+    overrides: Partial<GoalResponse> = {},
+    daysLeft = 49,
+  ): GoalResponse {
+    return {
+      id: 'g9',
+      name: 'Reach 190 lb',
+      hasCustomName: false,
+      measure: 'BodyWeight',
+      rule: 'TargetValue',
+      direction: 'AtMost',
+      targetValue: 190,
+      unit: 'Pounds',
+      startDate: '2026-12-01',
+      endDate: '2027-02-09',
+      status: 'Active',
+      canStillBeMet: true,
+      periods: [],
+      progress: {
+        asOf: '2026-12-22',
+        percentComplete: 25,
+        baselineValue: 200,
+        bestValue: 197.5,
+        pace: {
+          state,
+          requiredWeeklyChange: 1,
+          expectedValue: 197,
+          expectedPercent: 30,
+          remainingWeeklyChange: 1.5,
+          daysLeft,
+        },
+      },
+      ...overrides,
+    };
+  }
+
+  it('gives the planned weekly change while on or ahead of pace', () => {
+    const on = paceDisplay(weightGoal('OnPace'));
+    expect(on?.label).toBe('On pace');
+    expect(on?.tone).toBe('on');
+    expect(on?.line).toContain('Lose 1 lb a week to reach 190 lb by ');
+    expect(on?.tickPercent).toBe(30);
+    expect(on?.weeklyChange).toBe('1 lb');
+    expect(on?.weeklyNote).toBe('to lose each week');
+    expect(paceDisplay(weightGoal('Ahead'))?.label).toBe('Ahead of pace');
+  });
+
+  it('says what is needed from here when behind', () => {
+    const behind = paceDisplay(weightGoal('Behind'));
+    expect(behind?.label).toBe('Behind pace');
+    expect(behind?.tone).toBe('behind');
+    expect(behind?.line).toContain('Lose 1.5 lb a week from here to reach 190 lb by ');
+  });
+
+  it('says gain for a goal to gain weight', () => {
+    const gain = paceDisplay(weightGoal('OnPace', { direction: 'AtLeast' }));
+    expect(gain?.line).toContain('Gain 1 lb a week');
+    expect(gain?.weeklyNote).toBe('to gain each week');
+  });
+
+  it('gives the amount to go in the last week', () => {
+    expect(paceDisplay(weightGoal('Behind', {}, 3))?.line).toBe('1.5 lb to go to reach 190 lb in 3 days');
+    expect(paceDisplay(weightGoal('Behind', {}, 1))?.line).toBe('1.5 lb to go to reach 190 lb in 1 day');
+    expect(paceDisplay(weightGoal('Behind', {}, 0))?.line).toBe('1.5 lb to go to reach 190 lb today');
+  });
+
+  it('is null when the API reports no pace', () => {
+    const goal = weightGoal('OnPace');
+    goal.progress = { ...goal.progress, pace: null };
+    expect(paceDisplay(goal)).toBeNull();
+    expect(paceDisplay(streak())).toBeNull();
   });
 });
 

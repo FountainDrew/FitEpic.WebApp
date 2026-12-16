@@ -5,6 +5,7 @@ import { GoalResponse } from '../../../core/api/generated/models/goal-response';
 import {
   goalMarkers,
   goalTone,
+  paceDisplay,
   percentLine,
   progressDetail,
   progressText,
@@ -37,6 +38,8 @@ export class GoalCard {
   /** Dots or pills that replace the bar; null when the goal keeps the bar. */
   protected readonly markers = computed(() => goalMarkers(this.goal()));
   protected readonly percentLine = computed(() => percentLine(this.goal()));
+  /** A body-weight goal with an end date: where it stands against its plan. */
+  protected readonly pace = computed(() => paceDisplay(this.goal()));
 
   /** The rule in plain language, shown only when the athlete gave the goal its own name. */
   protected readonly rule = computed(() =>

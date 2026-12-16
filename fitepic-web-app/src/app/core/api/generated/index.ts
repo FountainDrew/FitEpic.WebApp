@@ -46,6 +46,8 @@ export type { GoalDirection } from './models/goal-direction';
 export type { GoalListFilter } from './models/goal-list-filter';
 export type { GoalListResponse } from './models/goal-list-response';
 export type { GoalMeasure } from './models/goal-measure';
+export type { GoalPaceResponse } from './models/goal-pace-response';
+export type { GoalPaceState } from './models/goal-pace-state';
 export type { GoalPeriod } from './models/goal-period';
 export type { GoalPeriodResponse } from './models/goal-period-response';
 export type { GoalPeriodState } from './models/goal-period-state';

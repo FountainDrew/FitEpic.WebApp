@@ -55,3 +55,47 @@
   background: var(--goal-tone);
   transition: width 200ms ease;
 }
+
+// The progress bar with a tick where a plan puts the athlete today.
+.goal-bar-track {
+  position: relative;
+}
+
+.goal-bar-tick {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--fe-text);
+}
+
+// How a body-weight goal stands against its plan.
+.goal-pace {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--fe-text-muted);
+}
+
+.goal-pace-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  background: var(--fe-streak-pill-bg);
+  color: var(--fe-streak-pill-text);
+}
+
+.goal-pace-behind .goal-pace-chip {
+  background: color-mix(in srgb, #f59e0b 24%, transparent);
+  color: var(--fe-text);
+}
