@@ -32,6 +32,17 @@
       </div>
     }
 
+    @if (activeGoalCount() > 0) {
+      <div class="callout callout-warn">
+        <mat-icon>flag</mat-icon>
+        <span>
+          <strong>{{ plural(activeGoalCount(), 'active goal') }}</strong>
+          {{ activeGoalCount() === 1 ? 'is' : 'are' }} measured on this workout. The results
+          counted towards {{ activeGoalCount() === 1 ? 'it' : 'them' }} are removed with the workout.
+        </span>
+      </div>
+    }
+
     @if (isIsolated()) {
       <p class="dialog-detail">Nothing else references this workout.</p>
     } @else {

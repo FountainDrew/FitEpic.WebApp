@@ -83,6 +83,26 @@
             </div>
           </div>
 
+          <div class="field-group">
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>Body weight unit</mat-label>
+              <mat-select
+                name="weightUnit"
+                [ngModel]="weightUnit()"
+                (ngModelChange)="weightUnit.set($event)"
+              >
+                <mat-option value="Pounds">Pounds (lb)</mat-option>
+                <mat-option value="Kilograms">Kilograms (kg)</mat-option>
+              </mat-select>
+            </mat-form-field>
+            <div class="field-actions field-actions-split">
+              <p class="field-hint">
+                Used for your weigh-ins and body-weight goals. Changing it converts the weights
+                you have already recorded.
+              </p>
+            </div>
+          </div>
+
           <div class="actions">
             <button
               mat-flat-button

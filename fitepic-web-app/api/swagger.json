@@ -2084,7 +2084,7 @@
           "Mobile - Athletes"
         ],
         "summary": "Update the authenticated athlete's mobile self-profile (partial update).",
-        "description": "Partial-update semantics per field: omit a property to leave it unchanged, send `null`\r\nto clear it, send a value to set it. Mobile pushes the device's IANA timezone identifier\r\nserver-side so that Quote of the Day rotation can resolve \"today\" against the athlete's\r\nlocal date, and pushes the athlete-chosen streak / day-count start date.\r\n            \r\nSide effect: the athlete's profile `UpdatedAt` is bumped, so the next\r\n`GET /api/mobile/quotes/today/state?since=...` call returns data (usually the same\r\nQuoteOfTheDay the client already has, an idempotent upsert on the local cache).\r\n            \r\nPossible `error.code` values:\r\n<list type=\"bullet\"><item><description>`UNAUTHENTICATED` (401)</description></item><item><description>`INVALID_TIMEZONE` (400) — supplied `timezone` is not a recognized IANA identifier.</description></item><item><description>`VALIDATION_FAILED` (400) — `error.details[\"streakAndDayCountStartDate\"]` when the supplied start date is in the future.</description></item></list>",
+        "description": "Partial-update semantics per field: omit a property to leave it unchanged, send `null`\r\nto clear it, send a value to set it. Mobile pushes the device's IANA timezone identifier\r\nserver-side so that Quote of the Day rotation can resolve \"today\" against the athlete's\r\nlocal date, and pushes the athlete-chosen streak / day-count start date. `weightUnit`\r\nis different: it cannot be cleared, so `null` leaves it unchanged, as omitting it does.\r\n            \r\nSide effect: the athlete's profile `UpdatedAt` is bumped, so the next\r\n`GET /api/mobile/quotes/today/state?since=...` call returns data (usually the same\r\nQuoteOfTheDay the client already has, an idempotent upsert on the local cache).\r\n            \r\nPossible `error.code` values:\r\n<list type=\"bullet\"><item><description>`UNAUTHENTICATED` (401)</description></item><item><description>`INVALID_TIMEZONE` (400) — supplied `timezone` is not a recognized IANA identifier.</description></item><item><description>`VALIDATION_FAILED` (400) — `error.details[\"streakAndDayCountStartDate\"]` when the supplied start date is in the future; `error.details[\"weightUnit\"]` when the unit is not a recognized value.</description></item></list>",
         "requestBody": {
           "description": "The fields to update on the caller's profile.",
           "content": {
@@ -3295,6 +3295,272 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ParseWorkoutErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mobile/goals/sync": {
+      "get": {
+        "tags": [
+          "Mobile - Goals"
+        ],
+        "summary": "Pull the athlete's goals and custom-goal check-ins changed since a cursor.",
+        "description": "Returns the caller's own goals as stored (rule and recorded outcome, no progress) and\r\nthe check-ins on their custom goals. Before the rows are read, the server records the\r\noutcome of any Active goal that has been achieved or has run out of time, so those\r\ngoals arrive already ended.\r\n            \r\nWith `since`: rows whose `updatedAt` is later than it, including deleted goals\r\nand undone check-ins (`isDeleted: true`). Without `since`: live rows only.\r\n            \r\nThe two lists share `page` and `pageSize`. Keep asking for the next page while\r\n`page * pageSize` is less than `totalCount` or `checkInTotalCount`, then\r\nstore `timestamp` from the first page as the next `since`.\r\n            \r\nBody-weight and exercise-load targets are always in pounds.\r\n            \r\nRequires a valid `Authorization: Bearer {token}` header.",
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "description": "Return only rows changed after this ISO 8601 timestamp. Omit for a full pull of live rows.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1-based page number. Defaults to 1.",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "description": "Rows of each kind per page. Defaults to 100, capped at 500.",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of goals and check-ins, with the server `timestamp` cursor.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileGoalDeltaResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token is missing, expired, or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Mobile - Goals"
+        ],
+        "summary": "Push goal and custom-goal check-in changes made on the device.",
+        "description": "Each row is the device's current copy; there is no operation type. Goals are applied\r\nfirst, in the order sent, then check-ins, all in one database transaction.\r\n            \r\n**Goals.** An `id` the server has not seen creates the goal, with the same\r\nvalidation as the web app. For an existing goal, a row whose `updatedAt` is older\r\nthan the server's is answered `ConflictResolved` and not applied. Otherwise\r\n`name`, `description`, `periodCount` (Frequency) and `endDate`\r\n(TargetValue) are updated where they differ, and a `status` of `Abandoned` or\r\n`Missed` ends an Active goal. `isDeleted: true` deletes the goal. Everything\r\nelse on an existing goal is ignored.\r\n            \r\n**Start again.** Send the ended goal, then a new goal whose `restartedFromGoalId`\r\nnames it. For a custom goal the server copies the old goal's check-ins dated on or\r\nafter the new start date onto the new goal; the device does not need to send them.\r\n            \r\n**Check-ins.** One per goal and date; rows are matched on those. The goal must be the\r\ncaller's Active custom goal, and the date must be within the goal's dates and within\r\ntoday and the 7 days before it, with one day of grace at each end because the device\r\nand the profile timezone can disagree on the date.\r\n            \r\nA row that breaks a rule is answered `Rejected` with a `message`; the rest of\r\nthe batch is still applied. After a `Rejected` or `ConflictResolved` result,\r\npull to receive the server's copy.\r\n            \r\nRequires a valid `Authorization: Bearer {token}` header.",
+        "requestBody": {
+          "description": "The goal rows and check-in rows to apply.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/MobileGoalSyncRequest"
+                  }
+                ],
+                "description": "Request body for `POST /api/mobile/goals/sync`: the goal rows and the custom-goal\r\ncheck-in rows a device has changed since it last synced. Goals are applied first, so a\r\ncheck-in may be for a goal created in the same batch."
+              }
+            },
+            "text/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/MobileGoalSyncRequest"
+                  }
+                ],
+                "description": "Request body for `POST /api/mobile/goals/sync`: the goal rows and the custom-goal\r\ncheck-in rows a device has changed since it last synced. Goals are applied first, so a\r\ncheck-in may be for a goal created in the same batch."
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/MobileGoalSyncRequest"
+                  }
+                ],
+                "description": "Request body for `POST /api/mobile/goals/sync`: the goal rows and the custom-goal\r\ncheck-in rows a device has changed since it last synced. Goals are applied first, so a\r\ncheck-in may be for a goal created in the same batch."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Batch processed. One result per row, in the order sent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileGoalSyncResultResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is malformed or a required field is missing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token is missing, expired, or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mobile/meal-check-ins/sync": {
+      "get": {
+        "tags": [
+          "Mobile - Meal check-ins"
+        ],
+        "summary": "Pull the athlete's meal check-ins changed since a cursor.",
+        "description": "With `since`: rows whose `updatedAt` is later than it, including undone\r\ncheck-ins (`isDeleted: true`). Without `since`: live rows only. There is one\r\ncheck-in per date; match local rows on `date`.\r\n            \r\nRequires a valid `Authorization: Bearer {token}` header.",
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "description": "Return only rows changed after this ISO 8601 timestamp. Omit for a full pull of live rows.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1-based page number. Defaults to 1.",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "description": "Rows per page. Defaults to 100, capped at 500.",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of meal check-ins, with the server `timestamp` cursor.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileMealCheckInDeltaResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token is missing, expired, or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Mobile - Meal check-ins"
+        ],
+        "summary": "Push meal check-in changes made on the device.",
+        "description": "Each row is the device's current copy; there is no operation type. The server keeps one\r\ncheck-in per date and matches rows on `date`; `isDeleted: true` undoes the\r\ncheck-in. A row whose `updatedAt` is older than the server's for that date is\r\nanswered `ConflictResolved` and not applied.\r\n            \r\nThe date must be today or one of the 7 days before it in the athlete's profile\r\ntimezone, with one day of grace at each end because the device and the profile\r\ntimezone can disagree on the date.\r\n            \r\nA row that breaks a rule is answered `Rejected` with a `message`; the rest of\r\nthe batch is still applied, all in one database transaction.\r\n            \r\nRequires a valid `Authorization: Bearer {token}` header.",
+        "requestBody": {
+          "description": "The meal check-in rows to apply.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/MobileMealCheckInSyncItemRequest"
+                }
+              }
+            },
+            "text/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/MobileMealCheckInSyncItemRequest"
+                }
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/MobileMealCheckInSyncItemRequest"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Batch processed. One result per row, in the order sent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileSyncResultResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is malformed or a required field is missing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token is missing, expired, or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -5038,6 +5304,136 @@
           },
           "401": {
             "description": "The request is missing or contains an invalid JWT bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mobile/weigh-ins/sync": {
+      "get": {
+        "tags": [
+          "Mobile - Weigh-ins"
+        ],
+        "summary": "Pull the athlete's weigh-ins changed since a cursor.",
+        "description": "With `since`: rows whose `updatedAt` is later than it, including removed\r\nweigh-ins (`isDeleted: true`). Without `since`: live rows only. There is one\r\nweigh-in per date; match local rows on `date`.\r\n            \r\nRequires a valid `Authorization: Bearer {token}` header.",
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "description": "Return only rows changed after this ISO 8601 timestamp. Omit for a full pull of live rows.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1-based page number. Defaults to 1.",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "description": "Rows per page. Defaults to 100, capped at 500.",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of weigh-ins, with the server `timestamp` cursor.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileWeighInDeltaResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token is missing, expired, or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Mobile - Weigh-ins"
+        ],
+        "summary": "Push weigh-in changes made on the device.",
+        "description": "Each row is the device's current copy; there is no operation type. The server keeps one\r\nweigh-in per date and matches rows on `date`: a row for a date that has a weigh-in\r\nreplaces its weight, and `isDeleted: true` removes it. A row whose\r\n`updatedAt` is older than the server's for that date is answered\r\n`ConflictResolved` and not applied.\r\n            \r\nThe date must be 2000-01-01 or later and no later than tomorrow in the athlete's\r\nprofile timezone (a day of grace, because the device and the profile timezone can\r\ndisagree on the date). The weight is in pounds, from 50 to about 1000.9.\r\n            \r\nA row that breaks a rule is answered `Rejected` with a `message`; the rest of\r\nthe batch is still applied, all in one database transaction.\r\n            \r\nRequires a valid `Authorization: Bearer {token}` header.",
+        "requestBody": {
+          "description": "The weigh-in rows to apply.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/MobileWeighInSyncItemRequest"
+                }
+              }
+            },
+            "text/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/MobileWeighInSyncItemRequest"
+                }
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/MobileWeighInSyncItemRequest"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Batch processed. One result per row, in the order sent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileSyncResultResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is malformed or a required field is missing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token is missing, expired, or invalid.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6922,7 +7318,7 @@
           "WebApp - Athletes"
         ],
         "summary": "Update the authenticated athlete's self-profile (partial update for optional fields).",
-        "description": "`displayName` is required on every call. The remaining fields use partial-update\r\n             semantics: omit to leave unchanged, send `null` to clear, send a value to set.\r\n            \r\n             Possible `error.code` values (see `WebAppErrorCode`):\r\n             <list type=\"bullet\"><item><description>`VALIDATION_FAILED` (400) — model-state error (missing or oversized `displayName`, or a future `streakAndDayCountStartDate`); `error.details` is keyed by field name.</description></item><item><description>`INVALID_TIMEZONE` (400) — supplied `timezone` is not a recognized IANA identifier.</description></item><item><description>`UNAUTHENTICATED` (401)</description></item><item><description>`PROFILE_NOT_FOUND` (404)</description></item></list>",
+        "description": "`displayName` is required on every call. The remaining fields use partial-update\r\n             semantics: omit to leave unchanged, send `null` to clear, send a value to set.\r\n             `weightUnit` is the exception: it cannot be cleared, so `null` also leaves it unchanged.\r\n            \r\n             Possible `error.code` values (see `WebAppErrorCode`):\r\n             <list type=\"bullet\"><item><description>`VALIDATION_FAILED` (400) — model-state error (missing or oversized `displayName`, a future `streakAndDayCountStartDate`, or an unrecognized `weightUnit`); `error.details` is keyed by field name.</description></item><item><description>`INVALID_TIMEZONE` (400) — supplied `timezone` is not a recognized IANA identifier.</description></item><item><description>`UNAUTHENTICATED` (401)</description></item><item><description>`PROFILE_NOT_FOUND` (404)</description></item></list>",
         "requestBody": {
           "content": {
             "application/json": {
@@ -7262,6 +7658,811 @@
           },
           "404": {
             "description": "Athlete profile record is missing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/webapp/goals/v1": {
+      "get": {
+        "tags": [
+          "WebApp - Goals"
+        ],
+        "summary": "List the caller's goals with their current progress.",
+        "description": "Requires a Bearer token. Reading the list may settle a goal: an Active goal that the\r\nworkout data shows has been achieved is stored as `Achieved`, and a Frequency or\r\nTargetValue goal whose end date has passed without being achieved is stored as\r\n`Missed`.\r\n            \r\nPossible `error.code` values (see `WebAppErrorCode`):\r\n<list type=\"bullet\"><item><description>`VALIDATION_FAILED` (400) — `status` is not a recognized value.</description></item><item><description>`PROFILE_TIMEZONE_REQUIRED` (400) — the athlete has not set a profile timezone.</description></item><item><description>`INVALID_TIMEZONE` (400) — the stored profile timezone is not recognized.</description></item><item><description>`UNAUTHENTICATED` (401)</description></item></list>",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Which goals to return: `Active` (default), `Ended` or `All`.",
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/GoalListFilter"
+                }
+              ],
+              "default": "Active"
+            }
+          },
+          {
+            "name": "workoutId",
+            "in": "query",
+            "description": "Optional. When given, only goals measured on this workout are returned.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The caller's goals.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoalListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The filter is invalid, or the profile timezone is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token is missing, expired, or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "WebApp - Goals"
+        ],
+        "summary": "Create a goal for the caller.",
+        "description": "Requires a Bearer token. A `MealLoggingDay` goal follows the Streak and Frequency\r\nrules below with meal check-in days in place of workout days, and a `Custom` goal\r\nfollows them with its own check-in days and must be given a `name`. A Streak goal needs a workout on every day from its start\r\ndate for `targetDays` days. A Frequency goal needs at least the target number of\r\nworkout days in each period, for `periodCount` periods. A TargetValue goal is met\r\nby the first result on or after its start date that reaches the target: finishing the\r\nnamed workout in `targetValue` seconds or less, or lifting `targetValue`\r\npounds or more for `targetReps` reps or more on the named standard exercise, or a\r\nweigh-in at the target body weight. A BodyWeight goal needs the athlete to have a\r\nweigh-in already (`error.details.weighIn` otherwise): the most recent one decides\r\nwhether the goal is to get down to the target or up to it.\r\n            \r\nPossible `error.code` values (see `WebAppErrorCode`):\r\n<list type=\"bullet\"><item><description>`VALIDATION_FAILED` (400) — `error.details` is keyed by field name.</description></item><item><description>`PROFILE_TIMEZONE_REQUIRED` / `INVALID_TIMEZONE` (400)</description></item><item><description>`UNAUTHENTICATED` (401)</description></item></list>",
+        "requestBody": {
+          "description": "The goal to create.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/CreateGoalRequest"
+                  }
+                ],
+                "description": "Request body for `POST /api/webapp/goals/v1`. Creates a goal for the calling athlete.\r\nWhich fields apply depends on FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.Measure and FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.Rule.\r\nA `WorkoutDay` goal uses `Streak` (takes FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.TargetDays only) or\r\n`Frequency` (takes FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.Period, FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.PeriodCount and exactly one of\r\nFitEpic.Api.Models.WebApp.Request.CreateGoalRequest.TargetDays and FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.TargetPercent).\r\nA `MealLoggingDay` goal takes the same rules and fields as `WorkoutDay`; it\r\ncounts the days the athlete checked in their meals instead of the days they worked out.\r\nA `Custom` goal also takes the same rules and fields as `WorkoutDay`, and\r\nFitEpic.Api.Models.WebApp.Request.CreateGoalRequest.Name is required; it counts the days the athlete checked in on the goal\r\nitself with `PUT /api/webapp/goals/{id}/check-ins/{date}/v1`.\r\nA `WorkoutTime` goal uses `TargetValue` and takes FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.WorkoutId and\r\nFitEpic.Api.Models.WebApp.Request.CreateGoalRequest.TargetValue in seconds.\r\nAn `ExerciseLoad` goal uses `TargetValue` and takes\r\nFitEpic.Api.Models.WebApp.Request.CreateGoalRequest.StandardExerciseId, FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.TargetValue in pounds and\r\nFitEpic.Api.Models.WebApp.Request.CreateGoalRequest.TargetReps.\r\nA `BodyWeight` goal uses `TargetValue` and takes FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.TargetValue and\r\nFitEpic.Api.Models.WebApp.Request.CreateGoalRequest.TargetUnit; the athlete must already have a weigh-in.\r\nSending a field that does not apply to the goal is rejected."
+              }
+            },
+            "text/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/CreateGoalRequest"
+                  }
+                ],
+                "description": "Request body for `POST /api/webapp/goals/v1`. Creates a goal for the calling athlete.\r\nWhich fields apply depends on FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.Measure and FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.Rule.\r\nA `WorkoutDay` goal uses `Streak` (takes FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.TargetDays only) or\r\n`Frequency` (takes FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.Period, FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.PeriodCount and exactly one of\r\nFitEpic.Api.Models.WebApp.Request.CreateGoalRequest.TargetDays and FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.TargetPercent).\r\nA `MealLoggingDay` goal takes the same rules and fields as `WorkoutDay`; it\r\ncounts the days the athlete checked in their meals instead of the days they worked out.\r\nA `Custom` goal also takes the same rules and fields as `WorkoutDay`, and\r\nFitEpic.Api.Models.WebApp.Request.CreateGoalRequest.Name is required; it counts the days the athlete checked in on the goal\r\nitself with `PUT /api/webapp/goals/{id}/check-ins/{date}/v1`.\r\nA `WorkoutTime` goal uses `TargetValue` and takes FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.WorkoutId and\r\nFitEpic.Api.Models.WebApp.Request.CreateGoalRequest.TargetValue in seconds.\r\nAn `ExerciseLoad` goal uses `TargetValue` and takes\r\nFitEpic.Api.Models.WebApp.Request.CreateGoalRequest.StandardExerciseId, FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.TargetValue in pounds and\r\nFitEpic.Api.Models.WebApp.Request.CreateGoalRequest.TargetReps.\r\nA `BodyWeight` goal uses `TargetValue` and takes FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.TargetValue and\r\nFitEpic.Api.Models.WebApp.Request.CreateGoalRequest.TargetUnit; the athlete must already have a weigh-in.\r\nSending a field that does not apply to the goal is rejected."
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/CreateGoalRequest"
+                  }
+                ],
+                "description": "Request body for `POST /api/webapp/goals/v1`. Creates a goal for the calling athlete.\r\nWhich fields apply depends on FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.Measure and FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.Rule.\r\nA `WorkoutDay` goal uses `Streak` (takes FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.TargetDays only) or\r\n`Frequency` (takes FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.Period, FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.PeriodCount and exactly one of\r\nFitEpic.Api.Models.WebApp.Request.CreateGoalRequest.TargetDays and FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.TargetPercent).\r\nA `MealLoggingDay` goal takes the same rules and fields as `WorkoutDay`; it\r\ncounts the days the athlete checked in their meals instead of the days they worked out.\r\nA `Custom` goal also takes the same rules and fields as `WorkoutDay`, and\r\nFitEpic.Api.Models.WebApp.Request.CreateGoalRequest.Name is required; it counts the days the athlete checked in on the goal\r\nitself with `PUT /api/webapp/goals/{id}/check-ins/{date}/v1`.\r\nA `WorkoutTime` goal uses `TargetValue` and takes FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.WorkoutId and\r\nFitEpic.Api.Models.WebApp.Request.CreateGoalRequest.TargetValue in seconds.\r\nAn `ExerciseLoad` goal uses `TargetValue` and takes\r\nFitEpic.Api.Models.WebApp.Request.CreateGoalRequest.StandardExerciseId, FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.TargetValue in pounds and\r\nFitEpic.Api.Models.WebApp.Request.CreateGoalRequest.TargetReps.\r\nA `BodyWeight` goal uses `TargetValue` and takes FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.TargetValue and\r\nFitEpic.Api.Models.WebApp.Request.CreateGoalRequest.TargetUnit; the athlete must already have a weigh-in.\r\nSending a field that does not apply to the goal is rejected."
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The created goal, with its progress as of today.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoalDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A field failed validation, or the profile timezone is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token is missing, expired, or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/webapp/goals/{id}/v1": {
+      "get": {
+        "tags": [
+          "WebApp - Goals"
+        ],
+        "summary": "Get one of the caller's goals in full.",
+        "description": "Requires a Bearer token. Returns every period of a Frequency goal, the workout days\r\ninside the goal's dates, the results counted towards a TargetValue goal (for a\r\nBodyWeight goal, the weigh-ins since its start date), and any\r\nearlier attempts the goal was restarted from.\r\n            \r\nPossible `error.code` values (see `WebAppErrorCode`):\r\n<list type=\"bullet\"><item><description>`PROFILE_TIMEZONE_REQUIRED` / `INVALID_TIMEZONE` (400)</description></item><item><description>`UNAUTHENTICATED` (401)</description></item><item><description>`NOT_FOUND` (404) — no such goal, it was deleted, or it belongs to another athlete.</description></item></list>",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The goal's ID.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The goal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoalDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The profile timezone is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token is missing, expired, or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The goal was not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "WebApp - Goals"
+        ],
+        "summary": "Change a goal's name, description, number of periods, or end date.",
+        "description": "Requires a Bearer token. Partial update: omit a field to leave it unchanged. Nothing\r\nelse about a goal can change once it is created; to change the target, end the goal\r\nand create a new one.\r\n            \r\nPossible `error.code` values (see `WebAppErrorCode`):\r\n<list type=\"bullet\"><item><description>`VALIDATION_FAILED` (400) — `error.details` is keyed by field name.</description></item><item><description>`PROFILE_TIMEZONE_REQUIRED` / `INVALID_TIMEZONE` (400)</description></item><item><description>`UNAUTHENTICATED` (401)</description></item><item><description>`NOT_FOUND` (404)</description></item><item><description>`GOAL_ENDED` (409) — the goal is no longer Active.</description></item></list>",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The goal's ID.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "The fields to change.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/UpdateGoalRequest"
+                  }
+                ],
+                "description": "Request body for `PATCH /api/webapp/goals/{id}/v1`. Partial update: omit a field to\r\nleave it unchanged. Only an Active goal can be changed, and only these four fields."
+              }
+            },
+            "text/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/UpdateGoalRequest"
+                  }
+                ],
+                "description": "Request body for `PATCH /api/webapp/goals/{id}/v1`. Partial update: omit a field to\r\nleave it unchanged. Only an Active goal can be changed, and only these four fields."
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/UpdateGoalRequest"
+                  }
+                ],
+                "description": "Request body for `PATCH /api/webapp/goals/{id}/v1`. Partial update: omit a field to\r\nleave it unchanged. Only an Active goal can be changed, and only these four fields."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The updated goal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoalDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A field failed validation, or the profile timezone is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token is missing, expired, or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The goal was not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The goal has ended.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "WebApp - Goals"
+        ],
+        "summary": "Remove a goal.",
+        "description": "Requires a Bearer token. Removes the goal from the caller's lists entirely, whatever\r\nits status. To keep a record of a goal that is being given up, end it instead.\r\n            \r\nPossible `error.code` values (see `WebAppErrorCode`):\r\n<list type=\"bullet\"><item><description>`UNAUTHENTICATED` (401)</description></item><item><description>`NOT_FOUND` (404)</description></item></list>",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The goal's ID.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The goal was removed."
+          },
+          "401": {
+            "description": "Token is missing, expired, or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The goal was not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/webapp/goals/{id}/end/v1": {
+      "post": {
+        "tags": [
+          "WebApp - Goals"
+        ],
+        "summary": "End a goal.",
+        "description": "Requires a Bearer token. The goal is stored as `Missed` when it could no longer be\r\nmet, and as `Abandoned` when it still could. An ended goal stays in the caller's\r\nlist of ended goals.\r\n            \r\nPossible `error.code` values (see `WebAppErrorCode`):\r\n<list type=\"bullet\"><item><description>`PROFILE_TIMEZONE_REQUIRED` / `INVALID_TIMEZONE` (400)</description></item><item><description>`UNAUTHENTICATED` (401)</description></item><item><description>`NOT_FOUND` (404)</description></item><item><description>`GOAL_ENDED` (409) — the goal is no longer Active.</description></item></list>",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The goal's ID.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The ended goal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoalDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The profile timezone is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token is missing, expired, or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The goal was not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The goal has already ended.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/webapp/goals/{id}/restart/v1": {
+      "post": {
+        "tags": [
+          "WebApp - Goals"
+        ],
+        "summary": "End a goal and start a new attempt at it.",
+        "description": "Requires a Bearer token. Ends the goal exactly as `POST {id}/end/v1` does, then\r\ncreates a new goal with the same rule and returns it. A Streak goal starts again\r\ntoday. A Frequency goal starts again at the beginning of the period that contains\r\ntoday. The new goal's `restartedFromGoalId` is the ID of the goal it replaces,\r\nand that goal appears in its `previousAttempts`. A TargetValue goal cannot be\r\nrestarted, because it can always still be met while it is Active.\r\n            \r\nPossible `error.code` values (see `WebAppErrorCode`):\r\n<list type=\"bullet\"><item><description>`VALIDATION_FAILED` (400) — the goal is a TargetValue goal.</description></item><item><description>`PROFILE_TIMEZONE_REQUIRED` / `INVALID_TIMEZONE` (400)</description></item><item><description>`UNAUTHENTICATED` (401)</description></item><item><description>`NOT_FOUND` (404)</description></item><item><description>`GOAL_ENDED` (409) — the goal is no longer Active.</description></item></list>",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The ID of the goal to restart.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "The new goal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoalDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The goal cannot be restarted, or the profile timezone is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token is missing, expired, or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The goal was not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The goal has already ended.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/webapp/goals/{id}/check-ins/{date}/v1": {
+      "put": {
+        "tags": [
+          "WebApp - Goals"
+        ],
+        "summary": "Check a custom goal in for a date.",
+        "description": "Requires a Bearer token. Records that the athlete did what the goal asks on the date.\r\nOnly a `Custom` goal that is Active can be checked in on. The date may be today or\r\nany of the 7 days before it, and must be inside the goal's dates. Checking in again\r\nfor a date that already has a check-in changes nothing. The goal is returned as it\r\nthen stands, so a check-in that completes it comes back as `Achieved`.\r\n            \r\nPossible `error.code` values (see `WebAppErrorCode`):\r\n<list type=\"bullet\"><item><description>`VALIDATION_FAILED` (400) — `error.details.measure` when the goal is not a custom goal; `error.details.date` when the date is malformed, in the future, more than 7 days before today, or outside the goal's dates.</description></item><item><description>`PROFILE_TIMEZONE_REQUIRED` / `INVALID_TIMEZONE` (400)</description></item><item><description>`UNAUTHENTICATED` (401)</description></item><item><description>`NOT_FOUND` (404)</description></item><item><description>`GOAL_ENDED` (409) — the goal is no longer Active.</description></item></list>",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The goal's ID.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "date",
+            "in": "path",
+            "description": "The day to check in for, as `yyyy-MM-dd`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The goal, with the check-in counted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoalDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The goal or the date cannot be checked in for, or the profile timezone is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token is missing, expired, or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The goal was not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The goal has ended.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "WebApp - Goals"
+        ],
+        "summary": "Undo a custom goal's check-in for a date.",
+        "description": "Requires a Bearer token. The same goal and date rules as the check-in endpoint apply.\r\nUndoing a date that has no check-in changes nothing. The goal is returned as it then\r\nstands.\r\n            \r\nPossible `error.code` values (see `WebAppErrorCode`):\r\n<list type=\"bullet\"><item><description>`VALIDATION_FAILED` (400) — `error.details.measure` when the goal is not a custom goal; `error.details.date` when the date is malformed, in the future, more than 7 days before today, or outside the goal's dates.</description></item><item><description>`PROFILE_TIMEZONE_REQUIRED` / `INVALID_TIMEZONE` (400)</description></item><item><description>`UNAUTHENTICATED` (401)</description></item><item><description>`NOT_FOUND` (404)</description></item><item><description>`GOAL_ENDED` (409) — the goal is no longer Active.</description></item></list>",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The goal's ID.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "date",
+            "in": "path",
+            "description": "The day to undo the check-in for, as `yyyy-MM-dd`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The goal, without the check-in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoalDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The goal or the date cannot be changed, or the profile timezone is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token is missing, expired, or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The goal was not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The goal has ended.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/webapp/meal-check-ins/v1": {
+      "get": {
+        "tags": [
+          "WebApp - Meal check-ins"
+        ],
+        "summary": "List the dates the caller has checked in their meals for.",
+        "description": "Requires a Bearer token. Both bounds are optional and inclusive. With neither, the\r\nrange is the dates that can still be changed: today and the 7 days before it. The\r\nrange may cover at most 366 days.\r\n            \r\nPossible `error.code` values (see `WebAppErrorCode`):\r\n<list type=\"bullet\"><item><description>`VALIDATION_FAILED` (400) — a date is malformed, `from` is later than `to`, or the range is longer than 366 days.</description></item><item><description>`PROFILE_TIMEZONE_REQUIRED` (400) — the athlete has not set a profile timezone.</description></item><item><description>`INVALID_TIMEZONE` (400) — the stored profile timezone is not recognized.</description></item><item><description>`UNAUTHENTICATED` (401)</description></item></list>",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Optional. The earliest date to return, as `yyyy-MM-dd`. Defaults to 7 days before today.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Optional. The latest date to return, as `yyyy-MM-dd`. Defaults to today.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The check-in dates in the range.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MealCheckInListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The range is invalid, or the profile timezone is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token is missing, expired, or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/webapp/meal-check-ins/{date}/v1": {
+      "put": {
+        "tags": [
+          "WebApp - Meal check-ins"
+        ],
+        "summary": "Check the caller in for a date.",
+        "description": "Requires a Bearer token. Records that the athlete logged their meals on the date. The\r\ndate may be today or any of the 7 days before it. Checking in again for a date that\r\nalready has a check-in changes nothing and still returns 204.\r\n            \r\nPossible `error.code` values (see `WebAppErrorCode`):\r\n<list type=\"bullet\"><item><description>`VALIDATION_FAILED` (400) — the date is malformed, in the future, or more than 7 days before today; `error.details.date` says which.</description></item><item><description>`PROFILE_TIMEZONE_REQUIRED` / `INVALID_TIMEZONE` (400)</description></item><item><description>`UNAUTHENTICATED` (401)</description></item></list>",
+        "parameters": [
+          {
+            "name": "date",
+            "in": "path",
+            "description": "The day to check in for, as `yyyy-MM-dd`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The athlete is checked in for the date."
+          },
+          "400": {
+            "description": "The date cannot be checked in for, or the profile timezone is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token is missing, expired, or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "WebApp - Meal check-ins"
+        ],
+        "summary": "Undo the caller's check-in for a date.",
+        "description": "Requires a Bearer token. The date may be today or any of the 7 days before it. Returns\r\n204 whether or not the date had a check-in. Undoing a check-in changes the progress of\r\nthe athlete's Active meal goals; a goal that has already ended is not reopened.\r\n            \r\nPossible `error.code` values (see `WebAppErrorCode`):\r\n<list type=\"bullet\"><item><description>`VALIDATION_FAILED` (400) — the date is malformed, in the future, or more than 7 days before today; `error.details.date` says which.</description></item><item><description>`PROFILE_TIMEZONE_REQUIRED` / `INVALID_TIMEZONE` (400)</description></item><item><description>`UNAUTHENTICATED` (401)</description></item></list>",
+        "parameters": [
+          {
+            "name": "date",
+            "in": "path",
+            "description": "The day to undo the check-in for, as `yyyy-MM-dd`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The date has no check-in."
+          },
+          "400": {
+            "description": "The date cannot be changed, or the profile timezone is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token is missing, expired, or invalid.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8227,6 +9428,199 @@
           },
           "404": {
             "description": "The training group or workout was not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/webapp/weigh-ins/v1": {
+      "get": {
+        "tags": [
+          "WebApp - Weigh-ins"
+        ],
+        "summary": "List the caller's weigh-ins in a date range.",
+        "description": "Requires a Bearer token. Both bounds are optional and inclusive; with neither, every\r\nweigh-in is returned. Weights are in the unit chosen on the athlete's profile.\r\n            \r\nPossible `error.code` values (see `WebAppErrorCode`):\r\n<list type=\"bullet\"><item><description>`VALIDATION_FAILED` (400) — a date is malformed, or `from` is later than `to`.</description></item><item><description>`UNAUTHENTICATED` (401)</description></item></list>",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Optional. The earliest date to return, as `yyyy-MM-dd`.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Optional. The latest date to return, as `yyyy-MM-dd`.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The caller's weigh-ins, newest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WeighInListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The date range is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token is missing, expired, or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/webapp/weigh-ins/{date}/v1": {
+      "put": {
+        "tags": [
+          "WebApp - Weigh-ins"
+        ],
+        "summary": "Record or replace the caller's weigh-in for a date.",
+        "description": "Requires a Bearer token. An athlete has one weigh-in per day: when the date already\r\nhas one, its weight is replaced. The date may be today, in the athlete's profile\r\ntimezone, or any earlier date back to 2000-01-01. The response gives the weight in\r\nthe unit chosen on the athlete's profile, which may differ from the unit sent.\r\n            \r\nPossible `error.code` values (see `WebAppErrorCode`):\r\n<list type=\"bullet\"><item><description>`VALIDATION_FAILED` (400) — `error.details` is keyed by field name: `date`, `weight` or `unit`.</description></item><item><description>`PROFILE_TIMEZONE_REQUIRED` (400) — the athlete has not set a profile timezone.</description></item><item><description>`INVALID_TIMEZONE` (400) — the stored profile timezone is not recognized.</description></item><item><description>`UNAUTHENTICATED` (401)</description></item></list>",
+        "parameters": [
+          {
+            "name": "date",
+            "in": "path",
+            "description": "The day the weight was taken, as `yyyy-MM-dd`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "The weight and the unit it is in.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/WeighInRequest"
+                  }
+                ],
+                "description": "Request body for `PUT /api/webapp/weigh-ins/{date}/v1`. Records the calling\r\nathlete's body weight for the date in the route, replacing any weigh-in already\r\nrecorded for it."
+              }
+            },
+            "text/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/WeighInRequest"
+                  }
+                ],
+                "description": "Request body for `PUT /api/webapp/weigh-ins/{date}/v1`. Records the calling\r\nathlete's body weight for the date in the route, replacing any weigh-in already\r\nrecorded for it."
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/WeighInRequest"
+                  }
+                ],
+                "description": "Request body for `PUT /api/webapp/weigh-ins/{date}/v1`. Records the calling\r\nathlete's body weight for the date in the route, replacing any weigh-in already\r\nrecorded for it."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The saved weigh-in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WeighInResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A field failed validation, or the profile timezone is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token is missing, expired, or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "WebApp - Weigh-ins"
+        ],
+        "summary": "Remove the caller's weigh-in for a date.",
+        "description": "Requires a Bearer token. A body-weight goal that was already achieved stays achieved\r\nwhen the weigh-in that met it is removed.\r\n            \r\nPossible `error.code` values (see `WebAppErrorCode`):\r\n<list type=\"bullet\"><item><description>`UNAUTHENTICATED` (401)</description></item><item><description>`NOT_FOUND` (404) — the caller has no weigh-in for that date.</description></item></list>",
+        "parameters": [
+          {
+            "name": "date",
+            "in": "path",
+            "description": "The day of the weigh-in to remove, as `yyyy-MM-dd`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The weigh-in was removed."
+          },
+          "401": {
+            "description": "Token is missing, expired, or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAppErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no weigh-in for that date.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9206,6 +10600,128 @@
         "additionalProperties": false,
         "description": "Represents a single connection invite to be created during a sync operation.\r\nThe requesting athlete provides the granting athlete's email address;\r\nthe API resolves it to an athlete ID server-side."
       },
+      "CreateGoalRequest": {
+        "required": [
+          "measure",
+          "rule",
+          "startDate"
+        ],
+        "type": "object",
+        "properties": {
+          "measure": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GoalMeasure"
+              }
+            ],
+            "description": "What the goal measures. Required.",
+            "example": "WorkoutDay"
+          },
+          "rule": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GoalRule"
+              }
+            ],
+            "description": "The rule the goal is measured against. Required.",
+            "example": "Frequency"
+          },
+          "name": {
+            "maxLength": 100,
+            "type": "string",
+            "description": "The athlete's own name for the goal, up to 100 characters. Null or blank to use a\r\nname generated from the rule, such as \"Work out 6 days a week for 8 weeks\". Required\r\nfor a `Custom` goal, which has nothing else to say what it is.",
+            "nullable": true,
+            "example": "Six-day weeks before the holidays"
+          },
+          "description": {
+            "maxLength": 500,
+            "type": "string",
+            "description": "The athlete's own note on what the goal is about, up to 500 characters. Allowed on\r\nevery goal. Null or blank when there is none.",
+            "nullable": true,
+            "example": "Ten minutes of stretching before bed."
+          },
+          "startDate": {
+            "type": "string",
+            "description": "The first day the goal covers. Required. May be in the past, up to 5 years, or in the\r\nfuture, up to 1 year. A Streak or TargetValue goal may start on any date. A Frequency\r\ngoal must start on the first day of a period: a Monday for `Week`, the first of a\r\nmonth for `Month`, or 1 January for `Year`. For a TargetValue goal, results\r\nbefore this date do not count towards the goal; the best of them is its baseline.",
+            "format": "date",
+            "example": "2026-12-07"
+          },
+          "targetDays": {
+            "type": "integer",
+            "description": "Streak: the number of days in a row, 2 to 365. Required.\r\nFrequency: the number of workout days needed in each period, when the target is a\r\ncount: 1 to 7 for `Week`, 1 to 28 for `Month`, 1 to 365 for `Year`.\r\nNull for a Frequency goal whose target is FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.TargetPercent, and null for a\r\nTargetValue goal.",
+            "format": "int32",
+            "nullable": true,
+            "example": 6
+          },
+          "targetPercent": {
+            "type": "integer",
+            "description": "Frequency only: the percentage of the days in each period that need a workout, 1 to\r\n100, rounded up to whole days. Null for a Streak or TargetValue goal, and null for a\r\nFrequency goal whose target is FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.TargetDays.",
+            "format": "int32",
+            "nullable": true,
+            "example": 70
+          },
+          "period": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GoalPeriod"
+              }
+            ],
+            "description": "Frequency only: the period the target is counted over. Required for Frequency. Null for a Streak or TargetValue goal.",
+            "nullable": true,
+            "example": "Week"
+          },
+          "periodCount": {
+            "type": "integer",
+            "description": "Frequency only: how many periods the goal runs for, up to 104 weeks, 24 months or\r\n5 years. Required for Frequency. Null for a Streak or TargetValue goal.",
+            "format": "int32",
+            "nullable": true,
+            "example": 8
+          },
+          "endDate": {
+            "type": "string",
+            "description": "TargetValue only: the last day a result can meet the goal. Cannot be earlier than\r\nFitEpic.Api.Models.WebApp.Request.CreateGoalRequest.StartDate or today. Null for a goal with no deadline, and null for a\r\nStreak or Frequency goal, whose end date is calculated.",
+            "format": "date",
+            "nullable": true,
+            "example": "2027-03-31"
+          },
+          "targetValue": {
+            "type": "number",
+            "description": "TargetValue only. `WorkoutTime`: the target time in whole seconds, 1 to 86400; the\r\ngoal is met by finishing the workout in this time or less. `ExerciseLoad`: the\r\ntarget weight in pounds, more than 0 and up to 2000; the goal is met by a set at this\r\nweight or more. `BodyWeight`: the target body weight in FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.TargetUnit,\r\nwith at most one decimal place, 50 to 1000 pounds or 23 to 454 kilograms; it must differ\r\nfrom the athlete's most recent weigh-in, which decides whether the goal is to get down\r\nto the target or up to it. Required for TargetValue. Null for a Streak or Frequency goal.",
+            "format": "double",
+            "nullable": true,
+            "example": 600
+          },
+          "targetReps": {
+            "type": "integer",
+            "description": "`ExerciseLoad` only: the fewest reps a set needs to meet the goal, 1 to 100.\r\n            Required for `ExerciseLoad`. Null for every other goal.",
+            "format": "int32",
+            "nullable": true,
+            "example": 5
+          },
+          "workoutId": {
+            "type": "string",
+            "description": "`WorkoutTime` only: the ID of the workout the goal is measured on. The athlete\r\n            must own it or have had it scheduled. Required for `WorkoutTime`. Null for every\r\n            other goal.",
+            "nullable": true
+          },
+          "standardExerciseId": {
+            "type": "string",
+            "description": "`ExerciseLoad` only: the ID of the standard exercise the goal is measured on.\r\n            Required for `ExerciseLoad`. Null for every other goal.",
+            "nullable": true
+          },
+          "targetUnit": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WeightUnit"
+              }
+            ],
+            "description": "`BodyWeight` only: the unit FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.TargetValue is in. Required for\r\n            `BodyWeight`. Null for every other goal.",
+            "nullable": true,
+            "example": "Pounds"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Request body for `POST /api/webapp/goals/v1`. Creates a goal for the calling athlete.\r\nWhich fields apply depends on FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.Measure and FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.Rule.\r\nA `WorkoutDay` goal uses `Streak` (takes FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.TargetDays only) or\r\n`Frequency` (takes FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.Period, FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.PeriodCount and exactly one of\r\nFitEpic.Api.Models.WebApp.Request.CreateGoalRequest.TargetDays and FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.TargetPercent).\r\nA `MealLoggingDay` goal takes the same rules and fields as `WorkoutDay`; it\r\ncounts the days the athlete checked in their meals instead of the days they worked out.\r\nA `Custom` goal also takes the same rules and fields as `WorkoutDay`, and\r\nFitEpic.Api.Models.WebApp.Request.CreateGoalRequest.Name is required; it counts the days the athlete checked in on the goal\r\nitself with `PUT /api/webapp/goals/{id}/check-ins/{date}/v1`.\r\nA `WorkoutTime` goal uses `TargetValue` and takes FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.WorkoutId and\r\nFitEpic.Api.Models.WebApp.Request.CreateGoalRequest.TargetValue in seconds.\r\nAn `ExerciseLoad` goal uses `TargetValue` and takes\r\nFitEpic.Api.Models.WebApp.Request.CreateGoalRequest.StandardExerciseId, FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.TargetValue in pounds and\r\nFitEpic.Api.Models.WebApp.Request.CreateGoalRequest.TargetReps.\r\nA `BodyWeight` goal uses `TargetValue` and takes FitEpic.Api.Models.WebApp.Request.CreateGoalRequest.TargetValue and\r\nFitEpic.Api.Models.WebApp.Request.CreateGoalRequest.TargetUnit; the athlete must already have a weigh-in.\r\nSending a field that does not apply to the goal is rejected."
+      },
       "CreateGymRequest": {
         "required": [
           "name"
@@ -9575,6 +11091,783 @@
           "Kilometers",
           "Miles",
           "Feet"
+        ],
+        "type": "string"
+      },
+      "GoalDetailResponse": {
+        "required": [
+          "activeDates",
+          "canStillBeMet",
+          "hasCustomName",
+          "id",
+          "measure",
+          "name",
+          "periods",
+          "previousAttempts",
+          "progress",
+          "results",
+          "rule",
+          "startDate",
+          "status"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "minLength": 1,
+            "type": "string",
+            "description": "The goal's ID."
+          },
+          "name": {
+            "minLength": 1,
+            "type": "string",
+            "description": "The athlete's own name for the goal, or the name generated from its rule.",
+            "example": "Work out 6 days a week for 8 weeks"
+          },
+          "hasCustomName": {
+            "type": "boolean",
+            "description": "True when FitEpic.Api.Models.WebApp.Response.GoalResponse.Name was given by the athlete; false when it was generated."
+          },
+          "description": {
+            "type": "string",
+            "description": "The athlete's own note on what the goal is about. Null when they gave none.",
+            "nullable": true,
+            "example": "Ten minutes of stretching before bed."
+          },
+          "measure": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GoalMeasure"
+              }
+            ],
+            "description": "What the goal measures."
+          },
+          "rule": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GoalRule"
+              }
+            ],
+            "description": "The rule the goal is measured against."
+          },
+          "startDate": {
+            "type": "string",
+            "description": "The first day the goal covers.",
+            "format": "date",
+            "example": "2026-12-07"
+          },
+          "endDate": {
+            "type": "string",
+            "description": "The last day the goal covers. For a Streak goal this is the start date plus the target\r\ndays, less one. For a Frequency goal it is the last day of its last period. For a\r\nTargetValue goal it is the athlete's deadline. Null only for a TargetValue goal with\r\nno deadline.",
+            "format": "date",
+            "nullable": true,
+            "example": "2027-01-31"
+          },
+          "targetDays": {
+            "type": "integer",
+            "description": "Streak: the number of days in a row. Frequency: the workout days needed in each period\r\nwhen the target is a count. Null for a Frequency goal whose target is a percentage,\r\nand null for a TargetValue goal.",
+            "format": "int32",
+            "nullable": true,
+            "example": 6
+          },
+          "targetPercent": {
+            "type": "integer",
+            "description": "The percentage of the days in each period that need a workout. Null for a Streak or\r\nTargetValue goal, and null for a Frequency goal whose target is a count.",
+            "format": "int32",
+            "nullable": true,
+            "example": 70
+          },
+          "period": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GoalPeriod"
+              }
+            ],
+            "description": "The period a Frequency goal is counted over. Null for a Streak or TargetValue goal.",
+            "nullable": true
+          },
+          "periodCount": {
+            "type": "integer",
+            "description": "How many periods a Frequency goal runs for. Null for a Streak or TargetValue goal.",
+            "format": "int32",
+            "nullable": true,
+            "example": 8
+          },
+          "direction": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GoalDirection"
+              }
+            ],
+            "description": "TargetValue goals: which side of FitEpic.Api.Models.WebApp.Response.GoalResponse.TargetValue a result must fall on.\r\n`AtMost` for `WorkoutTime`, `AtLeast` for `ExerciseLoad`. For\r\n`BodyWeight` it is `AtMost` when the target was below the athlete's weight\r\nwhen the goal was created, and `AtLeast` when it was above. Null for a Streak or\r\nFrequency goal.",
+            "nullable": true
+          },
+          "targetValue": {
+            "type": "number",
+            "description": "TargetValue goals: the target, in seconds for `WorkoutTime`, in pounds for\r\n`ExerciseLoad`, and in FitEpic.Api.Models.WebApp.Response.GoalResponse.Unit for `BodyWeight`. Null for a Streak\r\nor Frequency goal.",
+            "format": "double",
+            "nullable": true,
+            "example": 600
+          },
+          "unit": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WeightUnit"
+              }
+            ],
+            "description": "`BodyWeight` goals: the unit chosen on the athlete's profile. The goal's\r\n            FitEpic.Api.Models.WebApp.Response.GoalResponse.TargetValue, the weights in its progress and its results are all in this\r\n            unit, rounded to one decimal place. Null for every other goal.",
+            "nullable": true,
+            "example": "Pounds"
+          },
+          "targetReps": {
+            "type": "integer",
+            "description": "`ExerciseLoad` goals: the fewest reps a set needs to meet the goal. Null for every other goal.",
+            "format": "int32",
+            "nullable": true,
+            "example": 5
+          },
+          "workoutId": {
+            "type": "string",
+            "description": "`WorkoutTime` goals: the ID of the workout the goal is measured on. Null for every other goal.",
+            "nullable": true
+          },
+          "workoutName": {
+            "type": "string",
+            "description": "`WorkoutTime` goals: the current name of that workout. Null for every other goal,\r\n            and null when the workout has no name.",
+            "nullable": true,
+            "example": "Fran"
+          },
+          "standardExerciseId": {
+            "type": "string",
+            "description": "`ExerciseLoad` goals: the ID of the standard exercise the goal is measured on. Null for every other goal.",
+            "nullable": true
+          },
+          "exerciseName": {
+            "type": "string",
+            "description": "`ExerciseLoad` goals: the name of that standard exercise. Null for every other goal.",
+            "nullable": true,
+            "example": "Back Squat"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GoalStatus"
+              }
+            ],
+            "description": "The goal's stored outcome. `Active` until the goal is achieved, runs out of time,\r\nor is ended by the athlete. An Active goal may already be impossible to meet; see\r\nFitEpic.Api.Models.WebApp.Response.GoalResponse.CanStillBeMet."
+          },
+          "canStillBeMet": {
+            "type": "boolean",
+            "description": "False once the goal can no longer be met: a streak with a missed day, or a frequency\r\ngoal with a missed period. Such a goal stays Active until the athlete starts it again\r\nor ends it. Always true for a TargetValue goal."
+          },
+          "achievedOn": {
+            "type": "string",
+            "description": "The day the goal was met. Null unless FitEpic.Api.Models.WebApp.Response.GoalResponse.Status is `Achieved`.",
+            "format": "date",
+            "nullable": true,
+            "example": "2026-12-26"
+          },
+          "endedOn": {
+            "type": "string",
+            "description": "The day the goal stopped being Active. Null while FitEpic.Api.Models.WebApp.Response.GoalResponse.Status is `Active`.",
+            "format": "date",
+            "nullable": true,
+            "example": "2026-12-26"
+          },
+          "restartedFromGoalId": {
+            "type": "string",
+            "description": "The ID of the goal this one replaced through \"start again\". Null when the goal was not created by a restart.",
+            "nullable": true
+          },
+          "checkedInToday": {
+            "type": "boolean",
+            "description": "`Custom` goals only: whether the athlete has checked in on the goal for today.\r\n            Null for every other goal.",
+            "nullable": true
+          },
+          "earliestCheckInDate": {
+            "type": "string",
+            "description": "`Custom` goals only: the first date a check-in can still be made or undone for,\r\n            which is the later of the goal's start date and 7 days before today. Check-ins can be\r\n            changed from this date to today. Null for every other goal, and for a custom goal that\r\n            has ended or has not started yet.",
+            "format": "date",
+            "nullable": true,
+            "example": "2026-12-02"
+          },
+          "progress": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GoalProgressResponse"
+              }
+            ],
+            "description": "Progress towards the goal, calculated from the athlete's workout data when this response was built."
+          },
+          "periods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GoalPeriodResponse"
+            },
+            "description": "Every period of a Frequency goal, in order, each with its active days, target days and\r\nstate, for drawing one marker per period. Empty for every other goal."
+          },
+          "activeDates": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "The athlete's active days (workout days, meal check-in days for a `MealLoggingDay` goal, or the goal's own check-in days for a `Custom` goal) between the goal's start date and\r\nFitEpic.Api.Models.WebApp.Response.GoalProgressResponse.AsOf, in order, for drawing a day-by-day view.\r\nEmpty for a TargetValue goal."
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GoalResultResponse"
+            },
+            "description": "TargetValue goals: the results counted from the start date to\r\nFitEpic.Api.Models.WebApp.Response.GoalProgressResponse.AsOf, newest first. A `WorkoutTime` goal has one\r\nper completed instance of the workout that has a time. An `ExerciseLoad` goal has\r\none per workout the exercise was logged on: its best set. Empty for a Streak or\r\nFrequency goal."
+          },
+          "previousAttempts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GoalResponse"
+            },
+            "description": "Earlier goals this one was restarted from, newest first. Empty when the goal was not\r\ncreated by \"start again\"."
+          }
+        },
+        "additionalProperties": false,
+        "description": "One goal in full. Returned by `GET /api/webapp/goals/{id}/v1` and by every goal\r\nendpoint that creates or changes a goal."
+      },
+      "GoalDirection": {
+        "enum": [
+          "AtMost",
+          "AtLeast"
+        ],
+        "type": "string"
+      },
+      "GoalListFilter": {
+        "enum": [
+          "Active",
+          "Ended",
+          "All"
+        ],
+        "type": "string"
+      },
+      "GoalListResponse": {
+        "required": [
+          "goals",
+          "today"
+        ],
+        "type": "object",
+        "properties": {
+          "today": {
+            "type": "string",
+            "description": "Today's calendar date in the athlete's profile timezone. Clients should use this value,\r\nnot the browser's clock, when describing a goal relative to today.",
+            "format": "date",
+            "example": "2026-12-09"
+          },
+          "goals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GoalResponse"
+            },
+            "description": "The athlete's goals that match the requested filter. Active goals come first, newest\r\nfirst; ended goals follow, most recently ended first."
+          }
+        },
+        "additionalProperties": false,
+        "description": "Response payload for `GET /api/webapp/goals/v1`."
+      },
+      "GoalMeasure": {
+        "enum": [
+          "WorkoutDay",
+          "WorkoutTime",
+          "ExerciseLoad",
+          "BodyWeight",
+          "MealLoggingDay",
+          "Custom"
+        ],
+        "type": "string"
+      },
+      "GoalPaceResponse": {
+        "required": [
+          "daysLeft",
+          "expectedPercent",
+          "expectedValue",
+          "remainingWeeklyChange",
+          "requiredWeeklyChange",
+          "state"
+        ],
+        "type": "object",
+        "properties": {
+          "state": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GoalPaceState"
+              }
+            ],
+            "description": "`Behind` when the current weight is short of the plan's weight for today by more\r\n            than half of FitEpic.Api.Models.WebApp.Response.GoalPaceResponse.RequiredWeeklyChange; `Ahead` when it is past it by more\r\n            than that; otherwise `OnPace`. With no weigh-in since the start, the starting\r\n            weight is used as the current weight."
+          },
+          "requiredWeeklyChange": {
+            "type": "number",
+            "description": "The change the plan asks for each week, from the start date to the end date, in the\r\ngoal's `unit`, rounded to one decimal place. Always positive: the goal's\r\n`direction` says whether it is a loss (`AtMost`) or a gain (`AtLeast`).",
+            "format": "double",
+            "example": 1.2
+          },
+          "expectedValue": {
+            "type": "number",
+            "description": "The weight the plan puts the athlete at on the progress `asOf` day, in the goal's `unit`.",
+            "format": "double",
+            "example": 191.4
+          },
+          "expectedPercent": {
+            "type": "integer",
+            "description": "How far along the plan is on the progress `asOf` day, 0 to 100, on the same scale\r\nas `percentComplete`: where to mark the plan on the progress bar.",
+            "format": "int32",
+            "example": 40
+          },
+          "remainingWeeklyChange": {
+            "type": "number",
+            "description": "The change needed each week from now to reach the target by the end date, in the\r\ngoal's `unit`, rounded to one decimal place. When FitEpic.Api.Models.WebApp.Response.GoalPaceResponse.DaysLeft is under\r\n7 it is the whole amount still to go. Never negative.",
+            "format": "double",
+            "example": 1.6
+          },
+          "daysLeft": {
+            "type": "integer",
+            "description": "Days from the progress `asOf` day to the goal's end date. Zero on the end date.",
+            "format": "int32",
+            "example": 42
+          }
+        },
+        "additionalProperties": false,
+        "description": "A body-weight goal's position against its plan: a straight line from the starting weight\r\non the start date to the target on the end date. Weights are in the goal's `unit`."
+      },
+      "GoalPaceState": {
+        "enum": [
+          "Ahead",
+          "OnPace",
+          "Behind"
+        ],
+        "type": "string"
+      },
+      "GoalPeriod": {
+        "enum": [
+          "Week",
+          "Month",
+          "Year"
+        ],
+        "type": "string"
+      },
+      "GoalPeriodResponse": {
+        "required": [
+          "activeDays",
+          "endDate",
+          "startDate",
+          "state",
+          "targetDays"
+        ],
+        "type": "object",
+        "properties": {
+          "startDate": {
+            "type": "string",
+            "description": "The first day of the period.",
+            "format": "date",
+            "example": "2026-12-07"
+          },
+          "endDate": {
+            "type": "string",
+            "description": "The last day of the period.",
+            "format": "date",
+            "example": "2026-12-13"
+          },
+          "activeDays": {
+            "type": "integer",
+            "description": "Workout days in the period so far.",
+            "format": "int32",
+            "example": 4
+          },
+          "targetDays": {
+            "type": "integer",
+            "description": "Workout days the period needs. A percentage target is already converted to whole days, rounded up.",
+            "format": "int32",
+            "example": 6
+          },
+          "state": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GoalPeriodState"
+              }
+            ],
+            "description": "`Upcoming` before the period starts; `Met` once the target is reached;\r\n            `Missed` as soon as the days left cannot reach it; otherwise `InProgress`."
+          }
+        },
+        "additionalProperties": false,
+        "description": "One period of a Frequency goal."
+      },
+      "GoalPeriodState": {
+        "enum": [
+          "Upcoming",
+          "InProgress",
+          "Met",
+          "Missed"
+        ],
+        "type": "string"
+      },
+      "GoalProgressResponse": {
+        "required": [
+          "asOf",
+          "percentComplete"
+        ],
+        "type": "object",
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "description": "The day progress was calculated for: today in the athlete's timezone for an Active goal,\r\nand the day the goal ended for an ended one.",
+            "format": "date",
+            "example": "2026-12-09"
+          },
+          "percentComplete": {
+            "type": "integer",
+            "description": "Overall progress from 0 to 100, for a progress bar.",
+            "format": "int32",
+            "example": 60
+          },
+          "streakDays": {
+            "type": "integer",
+            "description": "Streak goals: consecutive active days counted from the start date: workout days, or meal check-in days for a `MealLoggingDay` goal. Null for every other goal.",
+            "format": "int32",
+            "nullable": true,
+            "example": 12
+          },
+          "brokenOn": {
+            "type": "string",
+            "description": "Streak goals: the first day with no workout, or with no meal check-in for a `MealLoggingDay` goal. Null while the streak is unbroken, and null for every other goal.",
+            "format": "date",
+            "nullable": true,
+            "example": "2026-12-19"
+          },
+          "periodsMet": {
+            "type": "integer",
+            "description": "Frequency goals: periods whose target has been reached. Null for every other goal.",
+            "format": "int32",
+            "nullable": true,
+            "example": 3
+          },
+          "periodsMissed": {
+            "type": "integer",
+            "description": "Frequency goals: periods whose target can no longer be reached. Null for every other goal.",
+            "format": "int32",
+            "nullable": true,
+            "example": 0
+          },
+          "periodsTotal": {
+            "type": "integer",
+            "description": "Frequency goals: the number of periods in the goal. Null for every other goal.",
+            "format": "int32",
+            "nullable": true,
+            "example": 8
+          },
+          "currentPeriod": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GoalPeriodResponse"
+              }
+            ],
+            "description": "Frequency goals: the period that contains FitEpic.Api.Models.WebApp.Response.GoalProgressResponse.AsOf. Null for every other\r\ngoal, and null when FitEpic.Api.Models.WebApp.Response.GoalProgressResponse.AsOf is before the goal starts or after it ends.",
+            "nullable": true
+          },
+          "baselineValue": {
+            "type": "number",
+            "description": "TargetValue goals: the athlete's best result before the goal's start date, in the\r\nsame unit as the target. For `BodyWeight` it is the starting weight: the latest\r\nweigh-in on or before the start date, or the first one after it when there is none.\r\nNull when there is no such result, and null for a Streak or Frequency goal.",
+            "format": "double",
+            "nullable": true,
+            "example": 702
+          },
+          "bestValue": {
+            "type": "number",
+            "description": "TargetValue goals: the athlete's best result from the start date to\r\nFitEpic.Api.Models.WebApp.Response.GoalProgressResponse.AsOf, in the same unit as the target. For `ExerciseLoad` only sets\r\nwith at least the target reps are considered. For `BodyWeight` it is the current\r\nweight: the athlete's latest weigh-in as of FitEpic.Api.Models.WebApp.Response.GoalProgressResponse.AsOf. Null when there is no\r\nsuch result yet, and null for a Streak or Frequency goal.",
+            "format": "double",
+            "nullable": true,
+            "example": 642
+          },
+          "bestOn": {
+            "type": "string",
+            "description": "TargetValue goals: the day of FitEpic.Api.Models.WebApp.Response.GoalProgressResponse.BestValue. Null whenever FitEpic.Api.Models.WebApp.Response.GoalProgressResponse.BestValue is null.",
+            "format": "date",
+            "nullable": true,
+            "example": "2026-12-20"
+          },
+          "pace": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GoalPaceResponse"
+              }
+            ],
+            "description": "`BodyWeight` goals with an end date: how the athlete stands against a straight\r\n            line from the starting weight on the start date to the target on the end date. Null for\r\n            every other goal, including a `BodyWeight` goal with no end date. Also null when\r\n            the goal has no starting weight yet, has not started, is no longer Active, or started\r\n            from a weight that already met the target.",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "Progress towards a goal."
+      },
+      "GoalResponse": {
+        "required": [
+          "canStillBeMet",
+          "hasCustomName",
+          "id",
+          "measure",
+          "name",
+          "periods",
+          "progress",
+          "rule",
+          "startDate",
+          "status"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "minLength": 1,
+            "type": "string",
+            "description": "The goal's ID."
+          },
+          "name": {
+            "minLength": 1,
+            "type": "string",
+            "description": "The athlete's own name for the goal, or the name generated from its rule.",
+            "example": "Work out 6 days a week for 8 weeks"
+          },
+          "hasCustomName": {
+            "type": "boolean",
+            "description": "True when FitEpic.Api.Models.WebApp.Response.GoalResponse.Name was given by the athlete; false when it was generated."
+          },
+          "description": {
+            "type": "string",
+            "description": "The athlete's own note on what the goal is about. Null when they gave none.",
+            "nullable": true,
+            "example": "Ten minutes of stretching before bed."
+          },
+          "measure": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GoalMeasure"
+              }
+            ],
+            "description": "What the goal measures."
+          },
+          "rule": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GoalRule"
+              }
+            ],
+            "description": "The rule the goal is measured against."
+          },
+          "startDate": {
+            "type": "string",
+            "description": "The first day the goal covers.",
+            "format": "date",
+            "example": "2026-12-07"
+          },
+          "endDate": {
+            "type": "string",
+            "description": "The last day the goal covers. For a Streak goal this is the start date plus the target\r\ndays, less one. For a Frequency goal it is the last day of its last period. For a\r\nTargetValue goal it is the athlete's deadline. Null only for a TargetValue goal with\r\nno deadline.",
+            "format": "date",
+            "nullable": true,
+            "example": "2027-01-31"
+          },
+          "targetDays": {
+            "type": "integer",
+            "description": "Streak: the number of days in a row. Frequency: the workout days needed in each period\r\nwhen the target is a count. Null for a Frequency goal whose target is a percentage,\r\nand null for a TargetValue goal.",
+            "format": "int32",
+            "nullable": true,
+            "example": 6
+          },
+          "targetPercent": {
+            "type": "integer",
+            "description": "The percentage of the days in each period that need a workout. Null for a Streak or\r\nTargetValue goal, and null for a Frequency goal whose target is a count.",
+            "format": "int32",
+            "nullable": true,
+            "example": 70
+          },
+          "period": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GoalPeriod"
+              }
+            ],
+            "description": "The period a Frequency goal is counted over. Null for a Streak or TargetValue goal.",
+            "nullable": true
+          },
+          "periodCount": {
+            "type": "integer",
+            "description": "How many periods a Frequency goal runs for. Null for a Streak or TargetValue goal.",
+            "format": "int32",
+            "nullable": true,
+            "example": 8
+          },
+          "direction": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GoalDirection"
+              }
+            ],
+            "description": "TargetValue goals: which side of FitEpic.Api.Models.WebApp.Response.GoalResponse.TargetValue a result must fall on.\r\n`AtMost` for `WorkoutTime`, `AtLeast` for `ExerciseLoad`. For\r\n`BodyWeight` it is `AtMost` when the target was below the athlete's weight\r\nwhen the goal was created, and `AtLeast` when it was above. Null for a Streak or\r\nFrequency goal.",
+            "nullable": true
+          },
+          "targetValue": {
+            "type": "number",
+            "description": "TargetValue goals: the target, in seconds for `WorkoutTime`, in pounds for\r\n`ExerciseLoad`, and in FitEpic.Api.Models.WebApp.Response.GoalResponse.Unit for `BodyWeight`. Null for a Streak\r\nor Frequency goal.",
+            "format": "double",
+            "nullable": true,
+            "example": 600
+          },
+          "unit": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WeightUnit"
+              }
+            ],
+            "description": "`BodyWeight` goals: the unit chosen on the athlete's profile. The goal's\r\n            FitEpic.Api.Models.WebApp.Response.GoalResponse.TargetValue, the weights in its progress and its results are all in this\r\n            unit, rounded to one decimal place. Null for every other goal.",
+            "nullable": true,
+            "example": "Pounds"
+          },
+          "targetReps": {
+            "type": "integer",
+            "description": "`ExerciseLoad` goals: the fewest reps a set needs to meet the goal. Null for every other goal.",
+            "format": "int32",
+            "nullable": true,
+            "example": 5
+          },
+          "workoutId": {
+            "type": "string",
+            "description": "`WorkoutTime` goals: the ID of the workout the goal is measured on. Null for every other goal.",
+            "nullable": true
+          },
+          "workoutName": {
+            "type": "string",
+            "description": "`WorkoutTime` goals: the current name of that workout. Null for every other goal,\r\n            and null when the workout has no name.",
+            "nullable": true,
+            "example": "Fran"
+          },
+          "standardExerciseId": {
+            "type": "string",
+            "description": "`ExerciseLoad` goals: the ID of the standard exercise the goal is measured on. Null for every other goal.",
+            "nullable": true
+          },
+          "exerciseName": {
+            "type": "string",
+            "description": "`ExerciseLoad` goals: the name of that standard exercise. Null for every other goal.",
+            "nullable": true,
+            "example": "Back Squat"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GoalStatus"
+              }
+            ],
+            "description": "The goal's stored outcome. `Active` until the goal is achieved, runs out of time,\r\nor is ended by the athlete. An Active goal may already be impossible to meet; see\r\nFitEpic.Api.Models.WebApp.Response.GoalResponse.CanStillBeMet."
+          },
+          "canStillBeMet": {
+            "type": "boolean",
+            "description": "False once the goal can no longer be met: a streak with a missed day, or a frequency\r\ngoal with a missed period. Such a goal stays Active until the athlete starts it again\r\nor ends it. Always true for a TargetValue goal."
+          },
+          "achievedOn": {
+            "type": "string",
+            "description": "The day the goal was met. Null unless FitEpic.Api.Models.WebApp.Response.GoalResponse.Status is `Achieved`.",
+            "format": "date",
+            "nullable": true,
+            "example": "2026-12-26"
+          },
+          "endedOn": {
+            "type": "string",
+            "description": "The day the goal stopped being Active. Null while FitEpic.Api.Models.WebApp.Response.GoalResponse.Status is `Active`.",
+            "format": "date",
+            "nullable": true,
+            "example": "2026-12-26"
+          },
+          "restartedFromGoalId": {
+            "type": "string",
+            "description": "The ID of the goal this one replaced through \"start again\". Null when the goal was not created by a restart.",
+            "nullable": true
+          },
+          "checkedInToday": {
+            "type": "boolean",
+            "description": "`Custom` goals only: whether the athlete has checked in on the goal for today.\r\n            Null for every other goal.",
+            "nullable": true
+          },
+          "earliestCheckInDate": {
+            "type": "string",
+            "description": "`Custom` goals only: the first date a check-in can still be made or undone for,\r\n            which is the later of the goal's start date and 7 days before today. Check-ins can be\r\n            changed from this date to today. Null for every other goal, and for a custom goal that\r\n            has ended or has not started yet.",
+            "format": "date",
+            "nullable": true,
+            "example": "2026-12-02"
+          },
+          "progress": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GoalProgressResponse"
+              }
+            ],
+            "description": "Progress towards the goal, calculated from the athlete's workout data when this response was built."
+          },
+          "periods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GoalPeriodResponse"
+            },
+            "description": "Every period of a Frequency goal, in order, each with its active days, target days and\r\nstate, for drawing one marker per period. Empty for every other goal."
+          }
+        },
+        "additionalProperties": false,
+        "description": "An athlete goal with its current progress."
+      },
+      "GoalResultResponse": {
+        "required": [
+          "date",
+          "meetsTarget",
+          "value"
+        ],
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "description": "The day of the result: the scheduled date of the workout it was logged on, or the date of the weigh-in.",
+            "format": "date",
+            "example": "2026-12-20"
+          },
+          "value": {
+            "type": "number",
+            "description": "The result, in the same unit as the goal's target: seconds for `WorkoutTime`,\r\npounds for `ExerciseLoad`, the goal's `unit` for `BodyWeight`.",
+            "format": "double",
+            "example": 642
+          },
+          "reps": {
+            "type": "integer",
+            "description": "`ExerciseLoad` goals: the reps in the set. Null for every other goal.",
+            "format": "int32",
+            "nullable": true,
+            "example": 5
+          },
+          "meetsTarget": {
+            "type": "boolean",
+            "description": "True when this result on its own meets the goal's target."
+          },
+          "scheduledWorkoutId": {
+            "type": "string",
+            "description": "The scheduled workout the result was logged on. Null if it is not known, and null for a `BodyWeight` goal.",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "One measured result counted towards a TargetValue goal."
+      },
+      "GoalRule": {
+        "enum": [
+          "Streak",
+          "Frequency",
+          "TargetValue"
+        ],
+        "type": "string"
+      },
+      "GoalStatus": {
+        "enum": [
+          "Active",
+          "Achieved",
+          "Missed",
+          "Abandoned"
         ],
         "type": "string"
       },
@@ -10013,6 +12306,45 @@
         ],
         "type": "string"
       },
+      "Int32NullableJsonOptional": {
+        "type": "integer",
+        "additionalProperties": false,
+        "description": "Wire-format wrapper for request DTOs that distinguishes \"property absent from JSON\"\r\n(FitEpic.Api.Models.Json.JsonOptional`1.HasValue = `false`) from \"property present, value `null`\"\r\n(FitEpic.Api.Models.Json.JsonOptional`1.HasValue = `true`, FitEpic.Api.Models.Json.JsonOptional`1.Value = `null`). Used to express\r\ntri-state partial-update semantics: omit = leave unchanged; `null` = clear; value = set.",
+        "format": "int32",
+        "nullable": true
+      },
+      "MealCheckInListResponse": {
+        "required": [
+          "dates",
+          "earliestEditableDate",
+          "today"
+        ],
+        "type": "object",
+        "properties": {
+          "today": {
+            "type": "string",
+            "description": "Today's calendar date in the athlete's profile timezone. Clients should use this value,\r\nnot the browser's clock, to decide which dates can be checked in for.",
+            "format": "date",
+            "example": "2026-12-09"
+          },
+          "earliestEditableDate": {
+            "type": "string",
+            "description": "The earliest date a check-in can still be made or undone for: 7 days before\r\nFitEpic.Api.Models.WebApp.Response.MealCheckInListResponse.Today. Dates from this one to FitEpic.Api.Models.WebApp.Response.MealCheckInListResponse.Today can be changed.",
+            "format": "date",
+            "example": "2026-12-02"
+          },
+          "dates": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "The dates in the requested range that have a check-in, oldest first. Empty when there are none."
+          }
+        },
+        "additionalProperties": false,
+        "description": "Response payload for `GET /api/webapp/meal-check-ins/v1`: the dates in the requested\r\nrange on which the athlete recorded that they logged their meals."
+      },
       "MeasurementType": {
         "enum": [
           "None",
@@ -10050,10 +12382,792 @@
             "type": "boolean",
             "description": "Whether the athlete has opted in to gym ownership. Toggled via\r\n`PUT /api/gyms/me/owner-flag` (which carries its own `GymsStillOwned`\r\nvalidation when turning off). The mobile client reads this to drive gym-creation UI\r\naffordances and to proactively short-circuit the `NotGymOwner` case before any\r\ngym-creation attempt.",
             "example": false
+          },
+          "weightUnit": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WeightUnit"
+              }
+            ],
+            "description": "The unit the athlete has chosen for body weight: `Pounds` (the default) or\r\n`Kilograms`. Weigh-ins and body-weight goals are always synced in pounds; the\r\nclient converts to this unit for display and entry.",
+            "example": "Pounds"
           }
         },
         "additionalProperties": false,
         "description": "Response body for `GET` and `PUT /api/mobile/athletes/me/v1`. The shape is\r\nforward-compatible — additional optional profile fields will be added over time.\r\nMobile clients should ignore unknown fields so server roll-outs that add new properties\r\ndon't break parsing."
+      },
+      "MobileGoalCheckInResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The server's ID for the row. Match local rows on FitEpic.Api.Models.Response.MobileGoalCheckInResponse.GoalId and FitEpic.Api.Models.Response.MobileGoalCheckInResponse.Date, not on this.",
+            "nullable": true
+          },
+          "goalId": {
+            "type": "string",
+            "description": "The custom goal the check-in is for.",
+            "nullable": true
+          },
+          "date": {
+            "type": "string",
+            "description": "The day checked in for.",
+            "format": "date",
+            "example": "2026-12-09"
+          },
+          "updatedAt": {
+            "type": "string",
+            "description": "When the row last changed on the server.",
+            "format": "date-time"
+          },
+          "isDeleted": {
+            "type": "boolean",
+            "description": "True when the check-in has been undone. Only sent when `since` is given.",
+            "example": false
+          }
+        },
+        "additionalProperties": false,
+        "description": "One check-in on a custom goal. There is at most one per goal and date."
+      },
+      "MobileGoalCheckInSyncItemRequest": {
+        "required": [
+          "date",
+          "goalId",
+          "id",
+          "updatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "minLength": 1,
+            "type": "string",
+            "description": "The device's ID for the row. Echoed in the result so the device can match it; the server keeps its own."
+          },
+          "goalId": {
+            "minLength": 1,
+            "type": "string",
+            "description": "The custom goal the check-in is for."
+          },
+          "date": {
+            "type": "string",
+            "description": "The day checked in for.",
+            "format": "date",
+            "example": "2026-12-09"
+          },
+          "updatedAt": {
+            "type": "string",
+            "description": "When the device last changed the row. Used for last-write-wins against the server's copy.",
+            "format": "date-time",
+            "example": "2026-12-09T18:00:00Z"
+          },
+          "isDeleted": {
+            "type": "boolean",
+            "description": "True to undo the check-in.",
+            "example": false
+          }
+        },
+        "additionalProperties": false,
+        "description": "One check-in on a custom goal as the device holds it. The server keeps one row per goal\r\nand date and matches on those, not on FitEpic.Api.Models.Request.MobileGoalCheckInSyncItemRequest.Id."
+      },
+      "MobileGoalDeltaResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MobileGoalResponse"
+            },
+            "description": "Goals on this page, oldest change first.",
+            "nullable": true
+          },
+          "checkIns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MobileGoalCheckInResponse"
+            },
+            "description": "Custom-goal check-ins on this page, oldest change first.",
+            "nullable": true
+          },
+          "timestamp": {
+            "type": "string",
+            "description": "Server time taken before the rows were read. Store it as the next `since` once every page has been read.",
+            "format": "date-time",
+            "example": "2026-12-09T18:00:01Z"
+          },
+          "page": {
+            "type": "integer",
+            "description": "The 1-based page returned.",
+            "format": "int32",
+            "example": 1
+          },
+          "pageSize": {
+            "type": "integer",
+            "description": "The page size used.",
+            "format": "int32",
+            "example": 100
+          },
+          "totalCount": {
+            "type": "integer",
+            "description": "How many goals match across all pages.",
+            "format": "int32",
+            "example": 4
+          },
+          "checkInTotalCount": {
+            "type": "integer",
+            "description": "How many check-ins match across all pages.",
+            "format": "int32",
+            "example": 31
+          }
+        },
+        "additionalProperties": false,
+        "description": "One page of the athlete's goals and custom-goal check-ins changed since the cursor.\r\nThe two lists are paged together: keep asking for the next page while\r\n`page * pageSize` is less than either FitEpic.Api.Models.Response.MobileGoalDeltaResponse.TotalCount or\r\nFitEpic.Api.Models.Response.MobileGoalDeltaResponse.CheckInTotalCount."
+      },
+      "MobileGoalResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The goal's ID.",
+            "nullable": true
+          },
+          "athleteId": {
+            "type": "string",
+            "description": "The athlete the goal belongs to. Always the caller.",
+            "nullable": true
+          },
+          "createdByAthleteId": {
+            "type": "string",
+            "description": "The athlete who set the goal. The same as FitEpic.Api.Models.Response.MobileGoalResponse.AthleteId unless a coach set it.",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "description": "The athlete's own name for the goal. Null when the name generated from the rule is used.",
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "description": "The athlete's own note on what the goal is about. Null when they gave none.",
+            "nullable": true
+          },
+          "measure": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GoalMeasure"
+              }
+            ],
+            "description": "What the goal measures.",
+            "example": "WorkoutDay"
+          },
+          "rule": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GoalRule"
+              }
+            ],
+            "description": "The rule the goal is measured against.",
+            "example": "Streak"
+          },
+          "startDate": {
+            "type": "string",
+            "description": "The first day the goal covers.",
+            "format": "date",
+            "example": "2026-12-07"
+          },
+          "endDate": {
+            "type": "string",
+            "description": "The last day the goal covers. Null only for a TargetValue goal with no deadline.",
+            "format": "date",
+            "nullable": true,
+            "example": "2026-12-26"
+          },
+          "targetDays": {
+            "type": "integer",
+            "description": "Streak: days in a row. Frequency: days per period when the target is a count. Null otherwise.",
+            "format": "int32",
+            "nullable": true,
+            "example": 20
+          },
+          "targetPercent": {
+            "type": "integer",
+            "description": "Frequency only: percentage of the days in each period. Null when the target is a count, and for every other rule.",
+            "format": "int32",
+            "nullable": true,
+            "example": 70
+          },
+          "period": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GoalPeriod"
+              }
+            ],
+            "description": "Frequency only: the calendar period. Null for every other rule.",
+            "nullable": true,
+            "example": "Week"
+          },
+          "periodCount": {
+            "type": "integer",
+            "description": "Frequency only: how many periods the goal runs for. Null for every other rule.",
+            "format": "int32",
+            "nullable": true,
+            "example": 8
+          },
+          "direction": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GoalDirection"
+              }
+            ],
+            "description": "TargetValue only: which side of the target a result must fall on. Null for every other rule.",
+            "nullable": true,
+            "example": "AtMost"
+          },
+          "targetValue": {
+            "type": "number",
+            "description": "TargetValue only: seconds for `WorkoutTime`; pounds for `ExerciseLoad` and\r\n`BodyWeight`, whatever unit the athlete uses. Null for every other rule.",
+            "format": "double",
+            "nullable": true,
+            "example": 600
+          },
+          "targetReps": {
+            "type": "integer",
+            "description": "`ExerciseLoad` only: the fewest reps a set needs to count. Null for every other goal.",
+            "format": "int32",
+            "nullable": true,
+            "example": 5
+          },
+          "workoutId": {
+            "type": "string",
+            "description": "`WorkoutTime` only: the workout the goal is measured on. Null for every other goal.",
+            "nullable": true
+          },
+          "standardExerciseId": {
+            "type": "string",
+            "description": "`ExerciseLoad` only: the standard exercise the goal is measured on. Null for every other goal.",
+            "nullable": true
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GoalStatus"
+              }
+            ],
+            "description": "The recorded outcome. Only the server sets `Achieved`, and it decides between `Missed` and `Abandoned`.",
+            "example": "Active"
+          },
+          "achievedOn": {
+            "type": "string",
+            "description": "The day the goal was met. Null unless FitEpic.Api.Models.Response.MobileGoalResponse.Status is `Achieved`.",
+            "format": "date",
+            "nullable": true,
+            "example": "2026-12-26"
+          },
+          "endedOn": {
+            "type": "string",
+            "description": "The day the goal stopped being Active. Null while it is Active.",
+            "format": "date",
+            "nullable": true,
+            "example": "2026-12-26"
+          },
+          "restartedFromGoalId": {
+            "type": "string",
+            "description": "The goal this one replaced through \"start again\". Null otherwise.",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "When the goal was created.",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "description": "When the goal last changed on the server.",
+            "format": "date-time"
+          },
+          "isDeleted": {
+            "type": "boolean",
+            "description": "True when the goal has been deleted; remove the local copy and its check-ins. Only sent when `since` is given.",
+            "example": false
+          }
+        },
+        "additionalProperties": false,
+        "description": "A goal as stored: the rule and its recorded outcome. Progress is not included; the device\r\nworks it out from the workouts, weigh-ins and check-ins it holds."
+      },
+      "MobileGoalSyncItemRequest": {
+        "required": [
+          "id",
+          "measure",
+          "rule",
+          "startDate",
+          "status",
+          "updatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "minLength": 1,
+            "type": "string",
+            "description": "The goal's ID, generated on the device as a UUID string.",
+            "example": "3fa85f64-5717-4562-b3fc-2c963f66afa6"
+          },
+          "name": {
+            "maxLength": 100,
+            "type": "string",
+            "description": "The athlete's own name for the goal, up to 100 characters. Null to use the name\r\ngenerated from the rule. Required for a `Custom` goal. Can be changed while the\r\ngoal is Active.",
+            "nullable": true,
+            "example": "Stretch before bed"
+          },
+          "description": {
+            "maxLength": 500,
+            "type": "string",
+            "description": "The athlete's own note on what the goal is about, up to 500 characters. Null when there\r\nis none. Can be changed while the goal is Active.",
+            "nullable": true
+          },
+          "measure": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GoalMeasure"
+              }
+            ],
+            "description": "What the goal measures. Read on create only.",
+            "example": "WorkoutDay"
+          },
+          "rule": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GoalRule"
+              }
+            ],
+            "description": "The rule the goal is measured against. Read on create only.",
+            "example": "Streak"
+          },
+          "startDate": {
+            "type": "string",
+            "description": "The first day the goal covers. Read on create only.",
+            "format": "date",
+            "example": "2026-12-07"
+          },
+          "endDate": {
+            "type": "string",
+            "description": "The last day the goal covers. For a TargetValue goal, null means no deadline, and it\r\ncan be changed while the goal is Active. For a Streak or Frequency goal the server\r\nworks it out from the rule and ignores this value.",
+            "format": "date",
+            "nullable": true,
+            "example": "2027-01-31"
+          },
+          "targetDays": {
+            "type": "integer",
+            "description": "Streak: days in a row. Frequency: days per period when the target is a count. Null otherwise. Read on create only.",
+            "format": "int32",
+            "nullable": true,
+            "example": 20
+          },
+          "targetPercent": {
+            "type": "integer",
+            "description": "Frequency only: percentage of the days in each period, when the target is a percentage. Null otherwise. Read on create only.",
+            "format": "int32",
+            "nullable": true,
+            "example": 70
+          },
+          "period": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GoalPeriod"
+              }
+            ],
+            "description": "Frequency only: the calendar period. Null for every other rule. Read on create only.",
+            "nullable": true,
+            "example": "Week"
+          },
+          "periodCount": {
+            "type": "integer",
+            "description": "Frequency only: how many periods the goal runs for. Null for every other rule. Can be\r\nchanged while the goal is Active, within the web app's limits.",
+            "format": "int32",
+            "nullable": true,
+            "example": 8
+          },
+          "direction": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GoalDirection"
+              }
+            ],
+            "description": "TargetValue only: which side of the target a result must fall on. Null for every other\r\nrule. Read on create, and only for a `BodyWeight` goal, where the device chose it\r\nfrom the athlete's latest weigh-in; the server sets it itself for the other measures.",
+            "nullable": true,
+            "example": "AtMost"
+          },
+          "targetValue": {
+            "type": "number",
+            "description": "TargetValue only: seconds for `WorkoutTime`; pounds for `ExerciseLoad` and for\r\n`BodyWeight`, whatever unit the athlete uses. Null for every other rule. Read on\r\ncreate only.",
+            "format": "double",
+            "nullable": true,
+            "example": 600
+          },
+          "targetReps": {
+            "type": "integer",
+            "description": "`ExerciseLoad` only: the fewest reps a set needs to count. Null for every other goal. Read on create only.",
+            "format": "int32",
+            "nullable": true,
+            "example": 5
+          },
+          "workoutId": {
+            "type": "string",
+            "description": "`WorkoutTime` only: the workout the goal is measured on. Null for every other goal. Read on create only.",
+            "nullable": true
+          },
+          "standardExerciseId": {
+            "type": "string",
+            "description": "`ExerciseLoad` only: the standard exercise the goal is measured on. Null for every other goal. Read on create only.",
+            "nullable": true
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GoalStatus"
+              }
+            ],
+            "description": "The goal's status on the device. `Abandoned` or `Missed` ends an Active goal;\r\nthe server decides which of the two is recorded. `Active` and `Achieved` are\r\nignored: only the server marks a goal achieved.",
+            "example": "Active"
+          },
+          "restartedFromGoalId": {
+            "type": "string",
+            "description": "The goal this one replaces through \"start again\". Null otherwise. Read on create only;\r\nsend the ended goal's row earlier in the same batch.",
+            "nullable": true
+          },
+          "updatedAt": {
+            "type": "string",
+            "description": "When the device last changed the goal. Used for last-write-wins against the server's copy.",
+            "format": "date-time",
+            "example": "2026-12-09T18:00:00Z"
+          },
+          "isDeleted": {
+            "type": "boolean",
+            "description": "True to delete the goal. A delete is accepted whatever state the goal is in.",
+            "example": false
+          }
+        },
+        "additionalProperties": false,
+        "description": "One goal as the device holds it. There is no operation type: an id the server has not seen\r\ncreates the goal, an id it has seen updates it, and FitEpic.Api.Models.Request.MobileGoalSyncItemRequest.IsDeleted deletes it.\r\nOnly some fields can change after a goal is created; see each property."
+      },
+      "MobileGoalSyncRequest": {
+        "required": [
+          "checkIns",
+          "goals"
+        ],
+        "type": "object",
+        "properties": {
+          "goals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MobileGoalSyncItemRequest"
+            },
+            "description": "The goal rows to apply, in the order they were changed. Empty when only check-ins changed."
+          },
+          "checkIns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MobileGoalCheckInSyncItemRequest"
+            },
+            "description": "The custom-goal check-in rows to apply. Empty when only goals changed."
+          }
+        },
+        "additionalProperties": false,
+        "description": "Request body for `POST /api/mobile/goals/sync`: the goal rows and the custom-goal\r\ncheck-in rows a device has changed since it last synced. Goals are applied first, so a\r\ncheck-in may be for a goal created in the same batch."
+      },
+      "MobileGoalSyncResultResponse": {
+        "type": "object",
+        "properties": {
+          "goals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MobileSyncRowResultResponse"
+            },
+            "description": "One result per goal row sent, in the order sent.",
+            "nullable": true
+          },
+          "checkIns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MobileSyncRowResultResponse"
+            },
+            "description": "One result per check-in row sent, in the order sent.",
+            "nullable": true
+          },
+          "timestamp": {
+            "type": "string",
+            "description": "Server time when the batch was processed.",
+            "format": "date-time",
+            "example": "2026-12-09T18:00:01Z"
+          }
+        },
+        "additionalProperties": false,
+        "description": "The outcome of `POST /api/mobile/goals/sync`."
+      },
+      "MobileMealCheckInDeltaResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MobileMealCheckInResponse"
+            },
+            "description": "Meal check-ins on this page, oldest change first.",
+            "nullable": true
+          },
+          "timestamp": {
+            "type": "string",
+            "description": "Server time taken before the rows were read. Store it as the next `since` once every page has been read.",
+            "format": "date-time",
+            "example": "2026-12-09T18:00:01Z"
+          },
+          "page": {
+            "type": "integer",
+            "description": "The 1-based page returned.",
+            "format": "int32",
+            "example": 1
+          },
+          "pageSize": {
+            "type": "integer",
+            "description": "The page size used.",
+            "format": "int32",
+            "example": 100
+          },
+          "totalCount": {
+            "type": "integer",
+            "description": "How many meal check-ins match across all pages.",
+            "format": "int32",
+            "example": 42
+          }
+        },
+        "additionalProperties": false,
+        "description": "One page of the athlete's meal check-ins changed since the cursor."
+      },
+      "MobileMealCheckInResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The server's ID for the row. Match local rows on FitEpic.Api.Models.Response.MobileMealCheckInResponse.Date, not on this.",
+            "nullable": true
+          },
+          "date": {
+            "type": "string",
+            "description": "The day checked in for.",
+            "format": "date",
+            "example": "2026-12-09"
+          },
+          "updatedAt": {
+            "type": "string",
+            "description": "When the row last changed on the server.",
+            "format": "date-time"
+          },
+          "isDeleted": {
+            "type": "boolean",
+            "description": "True when the check-in has been undone. Only sent when `since` is given.",
+            "example": false
+          }
+        },
+        "additionalProperties": false,
+        "description": "One day the athlete said they logged their meals. There is at most one per athlete and date."
+      },
+      "MobileMealCheckInSyncItemRequest": {
+        "required": [
+          "date",
+          "id",
+          "updatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "minLength": 1,
+            "type": "string",
+            "description": "The device's ID for the row. Echoed in the result so the device can match it; the server keeps its own."
+          },
+          "date": {
+            "type": "string",
+            "description": "The day checked in for: today or one of the 7 days before it.",
+            "format": "date",
+            "example": "2026-12-09"
+          },
+          "updatedAt": {
+            "type": "string",
+            "description": "When the device last changed the row. Used for last-write-wins against the server's copy.",
+            "format": "date-time",
+            "example": "2026-12-09T18:00:00Z"
+          },
+          "isDeleted": {
+            "type": "boolean",
+            "description": "True to undo the check-in.",
+            "example": false
+          }
+        },
+        "additionalProperties": false,
+        "description": "One meal check-in as the device holds it, for `POST /api/mobile/meal-check-ins/sync`.\r\nThe server keeps one row per athlete and date and matches on the date, not on FitEpic.Api.Models.Request.MobileMealCheckInSyncItemRequest.Id."
+      },
+      "MobileSyncResultResponse": {
+        "type": "object",
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MobileSyncRowResultResponse"
+            },
+            "description": "One result per row sent, in the order sent.",
+            "nullable": true
+          },
+          "timestamp": {
+            "type": "string",
+            "description": "Server time when the batch was processed.",
+            "format": "date-time",
+            "example": "2026-12-09T18:00:01Z"
+          }
+        },
+        "additionalProperties": false,
+        "description": "The outcome of a mobile sync batch of one kind of row."
+      },
+      "MobileSyncRowResultResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The ID the device sent for the row.",
+            "nullable": true,
+            "example": "3fa85f64-5717-4562-b3fc-2c963f66afa6"
+          },
+          "updatedAt": {
+            "type": "string",
+            "description": "The server row's `updatedAt` after the batch. For a `Rejected` row with no\r\nserver copy, the time the batch was processed.",
+            "format": "date-time",
+            "example": "2026-12-09T18:00:01Z"
+          },
+          "resolution": {
+            "type": "string",
+            "description": "`Accepted`: applied, or already matched the server. `ConflictResolved`: the\r\n            server's copy is newer and was kept; pull to receive it. `Rejected`: the row broke\r\n            a rule and was not applied; do not send it again unchanged, and pull to restore the\r\n            server's copy.",
+            "nullable": true,
+            "example": "Accepted"
+          },
+          "message": {
+            "type": "string",
+            "description": "Why the row was rejected, in words an athlete can be shown. Null for any other resolution.",
+            "nullable": true,
+            "example": "This goal has ended."
+          }
+        },
+        "additionalProperties": false,
+        "description": "What the server did with one row of a mobile sync batch."
+      },
+      "MobileWeighInDeltaResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MobileWeighInResponse"
+            },
+            "description": "Weigh-ins on this page, oldest change first.",
+            "nullable": true
+          },
+          "timestamp": {
+            "type": "string",
+            "description": "Server time taken before the rows were read. Store it as the next `since` once every page has been read.",
+            "format": "date-time",
+            "example": "2026-12-09T18:00:01Z"
+          },
+          "page": {
+            "type": "integer",
+            "description": "The 1-based page returned.",
+            "format": "int32",
+            "example": 1
+          },
+          "pageSize": {
+            "type": "integer",
+            "description": "The page size used.",
+            "format": "int32",
+            "example": 100
+          },
+          "totalCount": {
+            "type": "integer",
+            "description": "How many weigh-ins match across all pages.",
+            "format": "int32",
+            "example": 42
+          }
+        },
+        "additionalProperties": false,
+        "description": "One page of the athlete's weigh-ins changed since the cursor."
+      },
+      "MobileWeighInResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The server's ID for the row. Match local rows on FitEpic.Api.Models.Response.MobileWeighInResponse.Date, not on this.",
+            "nullable": true
+          },
+          "date": {
+            "type": "string",
+            "description": "The day the weight was taken.",
+            "format": "date",
+            "example": "2026-12-09"
+          },
+          "weightLbs": {
+            "type": "number",
+            "description": "The weight in pounds, whatever unit the athlete uses, to at most three decimal places.",
+            "format": "double",
+            "example": 185.4
+          },
+          "updatedAt": {
+            "type": "string",
+            "description": "When the row last changed on the server.",
+            "format": "date-time"
+          },
+          "isDeleted": {
+            "type": "boolean",
+            "description": "True when the weigh-in has been removed. Only sent when `since` is given.",
+            "example": false
+          }
+        },
+        "additionalProperties": false,
+        "description": "One weigh-in. There is at most one per athlete and date."
+      },
+      "MobileWeighInSyncItemRequest": {
+        "required": [
+          "date",
+          "id",
+          "updatedAt",
+          "weightLbs"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "minLength": 1,
+            "type": "string",
+            "description": "The device's ID for the row. Echoed in the result so the device can match it; the server keeps its own."
+          },
+          "date": {
+            "type": "string",
+            "description": "The day the weight was taken. Not before 2000-01-01 and not in the future.",
+            "format": "date",
+            "example": "2026-12-09"
+          },
+          "weightLbs": {
+            "type": "number",
+            "description": "The weight in pounds, whatever unit the athlete entered it in, to at most three decimal places. From 50 to about 1000.9.",
+            "format": "double",
+            "example": 185.4
+          },
+          "updatedAt": {
+            "type": "string",
+            "description": "When the device last changed the row. Used for last-write-wins against the server's copy.",
+            "format": "date-time",
+            "example": "2026-12-09T18:00:00Z"
+          },
+          "isDeleted": {
+            "type": "boolean",
+            "description": "True to remove the weigh-in.",
+            "example": false
+          }
+        },
+        "additionalProperties": false,
+        "description": "One weigh-in as the device holds it, for `POST /api/mobile/weigh-ins/sync`. The server\r\nkeeps one row per athlete and date and matches on the date, not on FitEpic.Api.Models.Request.MobileWeighInSyncItemRequest.Id."
       },
       "MonthlyStatsPeriodResponse": {
         "type": "object",
@@ -10201,6 +13315,15 @@
             "type": "boolean",
             "description": "Whether the athlete has opted in to gym ownership. Toggled via\r\n`PUT /api/gyms/me/owner-flag` (which carries its own `GymsStillOwned`\r\nvalidation when turning off). The web app reads this on app load to drive the\r\n\"Create gym\" FAB visibility, the settings toggle's initial state, and proactive\r\nhandling of the `NotGymOwner` case before any gym-creation attempt.",
             "example": false
+          },
+          "weightUnit": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WeightUnit"
+              }
+            ],
+            "description": "The unit the athlete enters and reads body weight in. `Pounds` until the athlete\r\nchooses otherwise. Weigh-ins and body-weight goals are returned in this unit.",
+            "example": "Pounds"
           }
         },
         "additionalProperties": false,
@@ -11513,6 +14636,33 @@
         "additionalProperties": false,
         "description": "Wire representation of a training group within a gym. Includes soft-deleted rows so\r\nclients can reconcile local state on delta pulls."
       },
+      "UpdateGoalRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The athlete's own name for the goal, up to 100 characters. Omit to leave unchanged;\r\nsend `null` or a blank string to return to the generated name; send a value to set.\r\nA `Custom` goal's name cannot be cleared."
+          },
+          "description": {
+            "type": "string",
+            "description": "The athlete's own note on what the goal is about, up to 500 characters. Omit to leave\r\nunchanged; send `null` or a blank string to remove it; send a value to set."
+          },
+          "periodCount": {
+            "type": "integer",
+            "description": "Frequency goals only: how many periods the goal runs for, which moves its end date.\r\nCannot be less than the number of periods already started, or more than 104 weeks,\r\n24 months or 5 years. Omit to leave unchanged; `null` is rejected.",
+            "format": "int32",
+            "nullable": true
+          },
+          "endDate": {
+            "type": "string",
+            "description": "TargetValue goals only: the last day a result can meet the goal. Cannot be earlier\r\nthan today or the goal's start date. Omit to leave unchanged; send `null` to\r\nremove the deadline; send a date to set it.",
+            "format": "date",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "Request body for `PATCH /api/webapp/goals/{id}/v1`. Partial update: omit a field to\r\nleave it unchanged. Only an Active goal can be changed, and only these four fields."
+      },
       "UpdateGymRequest": {
         "required": [
           "name"
@@ -11550,6 +14700,16 @@
             "description": "The date the athlete wants their streak / \"X out of Y days\" tracking history to begin\r\nfrom. Must not be in the future (server validates against UTC today). Omit to leave\r\nunchanged; send `null` to clear; send a value to set.",
             "format": "date",
             "nullable": true
+          },
+          "weightUnit": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WeightUnit"
+              }
+            ],
+            "description": "The unit the athlete wants body weight shown and entered in: `Pounds` or\r\n`Kilograms`. Null or omitted to leave unchanged; the unit cannot be cleared.",
+            "nullable": true,
+            "example": "Kilograms"
           }
         },
         "additionalProperties": false,
@@ -11577,6 +14737,16 @@
             "description": "The date the athlete wants their streak / \"X out of Y days\" tracking history to begin\r\nfrom. Must not be in the future. Omit to leave unchanged; send `null` to clear;\r\nsend a value to set.",
             "format": "date",
             "nullable": true
+          },
+          "weightUnit": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WeightUnit"
+              }
+            ],
+            "description": "The unit the athlete enters and reads body weight in. Null or omitted to leave it\r\nunchanged; it cannot be cleared. Changing it does not alter any recorded weight: weights\r\nare stored in pounds and converted when they are read.",
+            "nullable": true,
+            "example": "Kilograms"
           }
         },
         "additionalProperties": false
@@ -11662,7 +14832,8 @@
           "PINNED",
           "MONTH_OUT_OF_RANGE",
           "INVALID_CURSOR",
-          "FORBIDDEN"
+          "FORBIDDEN",
+          "GOAL_ENDED"
         ],
         "type": "string"
       },
@@ -11827,6 +14998,106 @@
         },
         "additionalProperties": false
       },
+      "WeighInListResponse": {
+        "required": [
+          "unit",
+          "weighIns"
+        ],
+        "type": "object",
+        "properties": {
+          "unit": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WeightUnit"
+              }
+            ],
+            "description": "The unit chosen on the athlete's profile. Every weight in FitEpic.Api.Models.WebApp.Response.WeighInListResponse.WeighIns is in it.",
+            "example": "Pounds"
+          },
+          "weighIns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WeighInResponse"
+            },
+            "description": "The weigh-ins in the requested date range, newest first. Empty when there are none."
+          }
+        },
+        "additionalProperties": false,
+        "description": "Response payload for `GET /api/webapp/weigh-ins/v1`."
+      },
+      "WeighInRequest": {
+        "required": [
+          "unit",
+          "weight"
+        ],
+        "type": "object",
+        "properties": {
+          "weight": {
+            "type": "number",
+            "description": "The weight, in FitEpic.Api.Models.WebApp.Request.WeighInRequest.Unit, with at most one decimal place. Required.\r\n50 to 1000 for `Pounds`; 23 to 454 for `Kilograms`.",
+            "format": "double",
+            "example": 184.6
+          },
+          "unit": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WeightUnit"
+              }
+            ],
+            "description": "The unit FitEpic.Api.Models.WebApp.Request.WeighInRequest.Weight is in. Required. It need not be the unit on the\r\nathlete's profile; the weight is converted.",
+            "example": "Pounds"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Request body for `PUT /api/webapp/weigh-ins/{date}/v1`. Records the calling\r\nathlete's body weight for the date in the route, replacing any weigh-in already\r\nrecorded for it."
+      },
+      "WeighInResponse": {
+        "required": [
+          "date",
+          "id",
+          "unit",
+          "weight"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "minLength": 1,
+            "type": "string",
+            "description": "The weigh-in's ID.",
+            "example": "550e8400-e29b-41d4-a716-446655440000"
+          },
+          "date": {
+            "type": "string",
+            "description": "The day the weight was taken.",
+            "format": "date",
+            "example": "2026-12-09"
+          },
+          "weight": {
+            "type": "number",
+            "description": "The weight, in FitEpic.Api.Models.WebApp.Response.WeighInResponse.Unit, rounded to one decimal place.",
+            "format": "double",
+            "example": 184.6
+          },
+          "unit": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WeightUnit"
+              }
+            ],
+            "description": "The unit FitEpic.Api.Models.WebApp.Response.WeighInResponse.Weight is in: the unit chosen on the athlete's profile, which\r\nmay differ from the unit the weigh-in was entered in.",
+            "example": "Pounds"
+          }
+        },
+        "additionalProperties": false,
+        "description": "An athlete's body weight on one day. An athlete has at most one weigh-in per day."
+      },
+      "WeightUnit": {
+        "enum": [
+          "Pounds",
+          "Kilograms"
+        ],
+        "type": "string"
+      },
       "WorkoutCommentResponse": {
         "type": "object",
         "properties": {
@@ -11969,6 +15240,12 @@
             "description": "Per-athlete group result rows under the affected instances. Zero unless the workout was group-scheduled.",
             "format": "int32",
             "example": 0
+          },
+          "activeGoalCount": {
+            "type": "integer",
+            "description": "Active athlete goals measured on this workout, whoever they belong to. The goals are\r\nnot deleted with the workout, but they can no longer progress.",
+            "format": "int32",
+            "example": 1
           },
           "reactionCount": {
             "type": "integer",
@@ -12849,6 +16126,12 @@
       "name": "Mobile - Connections"
     },
     {
+      "name": "Mobile - Goals"
+    },
+    {
+      "name": "Mobile - Meal check-ins"
+    },
+    {
       "name": "Mobile - Quotes"
     },
     {
@@ -12859,6 +16142,9 @@
     },
     {
       "name": "Mobile - StandardExercises"
+    },
+    {
+      "name": "Mobile - Weigh-ins"
     },
     {
       "name": "Mobile - Workouts"
@@ -12879,6 +16165,12 @@
       "name": "WebApp - Dashboards"
     },
     {
+      "name": "WebApp - Goals"
+    },
+    {
+      "name": "WebApp - Meal check-ins"
+    },
+    {
       "name": "WebApp - Programming"
     },
     {
@@ -12889,6 +16181,9 @@
     },
     {
       "name": "WebApp - Scheduled Workouts"
+    },
+    {
+      "name": "WebApp - Weigh-ins"
     },
     {
       "name": "WebApp - Workouts"

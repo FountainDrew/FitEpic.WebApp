@@ -1,0 +1,50 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.goal-markers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+// A dot per day. Sized to match the dashboard's streak dots.
+.marker {
+  --marker-color: var(--fe-primary);
+
+  position: relative;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid var(--fe-dot-none-stroke);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+// A pill per period, filled from the left by the share of its target done.
+.goal-markers-pills .marker {
+  width: 28px;
+  height: 10px;
+}
+
+.marker-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--marker-color);
+  transition: width 200ms ease;
+}
+
+.marker-done {
+  border-color: var(--marker-color);
+}
+
+.marker-missed {
+  --marker-color: var(--fe-danger);
+  border-color: var(--marker-color);
+}
+
+.marker-current {
+  border-color: var(--marker-color);
+}

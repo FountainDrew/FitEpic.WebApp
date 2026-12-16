@@ -7,6 +7,24 @@
   </h1>
 </header>
 
+@if (linkedGoals().length > 0 && !editLoadError()) {
+  <div class="goal-notice" role="note">
+    <mat-icon aria-hidden="true">flag</mat-icon>
+    <span>
+      @if (linkedGoals().length === 1) {
+        Your goal
+        <a [routerLink]="['/goals', linkedGoals()[0].id]">{{ linkedGoals()[0].name }}</a>
+        is measured on this workout.
+      } @else {
+        {{ linkedGoals().length }} of your <a routerLink="/goals">active goals</a> are measured
+        on this workout.
+      }
+      Changing the workout changes what a result on it means for
+      {{ linkedGoals().length === 1 ? 'that goal' : 'those goals' }}.
+    </span>
+  </div>
+}
+
 @if (editLoadError(); as err) {
   <mat-card class="editor-card error-card">
     <mat-card-content>

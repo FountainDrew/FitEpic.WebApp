@@ -1,0 +1,124 @@
+<a class="back-link" routerLink="/goals">
+  <mat-icon>arrow_back</mat-icon>
+  <span>Goals</span>
+</a>
+
+<header class="page-header">
+  <h1 class="page-title">Body weight</h1>
+  <p class="page-subtitle">
+    One weigh-in per day. Only you can see these.
+    <a routerLink="/settings">Change the unit in settings.</a>
+  </p>
+</header>
+
+@if (loading()) {
+  <div class="weight-stack" aria-hidden="true">
+    <span class="skeleton skeleton-form"></span>
+    <span class="skeleton skeleton-chart"></span>
+    <span class="skeleton skeleton-row"></span>
+    <span class="skeleton skeleton-row"></span>
+  </div>
+} @else if (error()) {
+  <mat-card class="message-card">
+    <mat-card-content>
+      <p>{{ error() }}</p>
+      <button mat-button color="primary" (click)="retry()">Retry</button>
+    </mat-card-content>
+  </mat-card>
+} @else {
+  <div class="weight-stack">
+    <mat-card>
+      <mat-card-content>
+        <h2 class="section-title">Log a weigh-in</h2>
+        <form class="entry-form" (ngSubmit)="save()">
+          <mat-form-field appearance="outline">
+            <mat-label>Date</mat-label>
+            <input
+              matInput
+              type="date"
+              name="date"
+              [max]="today"
+              [ngModel]="date()"
+              (ngModelChange)="date.set($event); onInput()"
+            />
+            @if (errors()['date']; as e) {
+              <mat-hint class="field-error">{{ e }}</mat-hint>
+            } @else if (existingText(); as current) {
+              <mat-hint>Replaces {{ current }} recorded for this date.</mat-hint>
+            }
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Weight</mat-label>
+            <input
+              matInput
+              type="number"
+              inputmode="decimal"
+              step="0.1"
+              name="weight"
+              [ngModel]="weight()"
+              (ngModelChange)="weight.set($event); onInput()"
+            />
+            <span matTextSuffix>{{ unitText() }}</span>
+            @if (errors()['weight']; as e) {
+              <mat-hint class="field-error">{{ e }}</mat-hint>
+            }
+          </mat-form-field>
+
+          <button mat-flat-button color="primary" type="submit" [disabled]="saving()">
+            {{ saving() ? 'Saving…' : existing() ? 'Replace' : 'Save' }}
+          </button>
+        </form>
+      </mat-card-content>
+    </mat-card>
+
+    @if (rows().length === 0) {
+      <mat-card class="message-card">
+        <mat-card-content>
+          <p>No weigh-ins yet. Log one above to start your trend.</p>
+        </mat-card-content>
+      </mat-card>
+    } @else {
+      <mat-card>
+        <mat-card-content>
+          <h2 class="section-title">Trend</h2>
+          <app-weight-trend-chart [points]="chartPoints()" [unit]="unitText()" />
+        </mat-card-content>
+      </mat-card>
+
+      <mat-card>
+        <mat-card-content>
+          <h2 class="section-title">Weigh-ins</h2>
+          <ul class="entry-list">
+            @for (row of rows(); track row.date) {
+              <li class="entry-row">
+                <span class="entry-date">{{ row.dateLabel }}</span>
+                <span class="entry-weight">{{ row.weightLabel }}</span>
+                <span class="entry-change">{{ row.change ?? '' }}</span>
+                <span class="entry-actions">
+                  <button
+                    mat-icon-button
+                    type="button"
+                    [attr.aria-label]="'Change the weigh-in for ' + row.dateLabel"
+                    (click)="edit(row)"
+                  >
+                    <mat-icon>edit</mat-icon>
+                  </button>
+                  <button
+                    mat-icon-button
+                    type="button"
+                    [disabled]="removing()"
+                    [attr.aria-label]="'Remove the weigh-in for ' + row.dateLabel"
+                    (click)="remove(row)"
+                  >
+                    <mat-icon>delete</mat-icon>
+                  </button>
+                </span>
+              </li>
+            }
+          </ul>
+        </mat-card-content>
+      </mat-card>
+    }
+  </div>
+}

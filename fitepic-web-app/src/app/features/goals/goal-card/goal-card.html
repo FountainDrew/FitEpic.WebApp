@@ -1,0 +1,51 @@
+<div class="goal-card" [class]="'tone-' + tone()">
+  <a class="goal-card-link" [routerLink]="['/goals', goal().id]">
+    <div class="goal-card-header">
+      <div class="goal-card-titles">
+        <h3 class="goal-card-name">{{ goal().name }}</h3>
+        @if (rule(); as r) {
+          <p class="goal-card-rule">{{ r }}</p>
+        }
+      </div>
+      <span class="goal-chip">{{ status() }}</span>
+    </div>
+
+    @if (markers(); as m) {
+      <app-goal-markers [markers]="m" [label]="progress()" />
+    } @else {
+      <div class="goal-bar-track">
+        <div
+          class="goal-bar"
+          role="progressbar"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          [attr.aria-valuenow]="percent()"
+          [attr.aria-label]="progress()"
+        >
+          <span class="goal-bar-fill" [style.width.%]="percent()"></span>
+        </div>
+        @if (pace(); as p) {
+          <span class="goal-bar-tick" [style.left.%]="p.tickPercent" aria-hidden="true"></span>
+        }
+      </div>
+    }
+
+    @if (percentLine(); as line) {
+      <p class="goal-card-percent">{{ line }}</p>
+    }
+    @if (pace(); as p) {
+      <p class="goal-pace" [class]="'goal-pace-' + p.tone">
+        <span class="goal-pace-chip">{{ p.label }}</span>
+        <span>{{ p.line }}</span>
+      </p>
+    }
+
+    <div class="goal-card-progress">
+      <span class="goal-card-progress-text">{{ progress() }}</span>
+      @if (detail(); as d) {
+        <span class="goal-card-progress-detail">{{ d }}</span>
+      }
+    </div>
+  </a>
+  <div class="goal-card-actions"><ng-content /></div>
+</div>

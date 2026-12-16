@@ -54,6 +54,22 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'goals',
+        pathMatch: 'full',
+        loadComponent: () => import('./features/goals/goals-page').then((m) => m.GoalsPage),
+      },
+      {
+        path: 'goals/:id',
+        pathMatch: 'full',
+        loadComponent: () =>
+          import('./features/goals/goal-detail-page').then((m) => m.GoalDetailPage),
+      },
+      {
+        path: 'weight',
+        pathMatch: 'full',
+        loadComponent: () => import('./features/weight/weight-page').then((m) => m.WeightPage),
+      },
+      {
         path: 'profile',
         pathMatch: 'full',
         redirectTo: 'settings',

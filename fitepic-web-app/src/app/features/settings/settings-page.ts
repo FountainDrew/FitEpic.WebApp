@@ -16,6 +16,7 @@ import { QuoteService } from '../../core/quotes/quote.service';
 import { getApiErrorCode, getWebAppErrorCode, getWebAppErrorMessage } from '../../core/api/error-code';
 import { showGymError } from '../../core/gyms/gym-error-messages';
 import { createPendingAction } from '../../core/async/pending-action';
+import { WeightUnit } from '../../core/api/generated/models/weight-unit';
 import { COMMON_TIMEZONES } from './common-timezones';
 
 @Component({
@@ -45,6 +46,8 @@ export class SettingsPage implements OnInit {
   protected readonly timezone = signal<string | null>(null);
   /** ISO `YYYY-MM-DD` or empty string when cleared. */
   protected readonly streakStartDate = signal<string>('');
+  /** The unit body weight is entered and shown in. */
+  protected readonly weightUnit = signal<WeightUnit>('Pounds');
   protected readonly profileLoading = signal(true);
   protected readonly profileSaving = signal(false);
   protected readonly reason = signal<string | null>(null);
@@ -77,6 +80,7 @@ export class SettingsPage implements OnInit {
         displayName: this.displayName().trim(),
         timezone: this.timezone(),
         streakAndDayCountStartDate: date.length > 0 ? date : null,
+        weightUnit: this.weightUnit(),
       });
       this.snackBar.open('Profile saved.', 'Dismiss', { duration: 2500 });
 
@@ -148,6 +152,7 @@ export class SettingsPage implements OnInit {
       this.timezone.set(profile.timezone ?? null);
       this.streakStartDate.set(profile.streakAndDayCountStartDate ?? '');
       this.gymOwner.set(profile.isGymOwner ?? false);
+      this.weightUnit.set(profile.weightUnit ?? 'Pounds');
     } finally {
       this.profileLoading.set(false);
     }

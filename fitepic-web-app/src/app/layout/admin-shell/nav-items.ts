@@ -7,6 +7,7 @@ export interface NavItem {
 export const NAV_ITEMS: readonly NavItem[] = [
   { label: 'Dashboard', icon: 'space_dashboard', route: '/' },
   { label: 'Schedule', icon: 'event', route: '/schedule' },
+  { label: 'Goals', icon: 'flag', route: '/goals' },
   { label: 'Programming', icon: 'view_week', route: '/programming' },
   { label: 'Workout Library', icon: 'library_books', route: '/workouts/library' },
   { label: 'Gyms', icon: 'fitness_center', route: '/gyms' },

@@ -1,5 +1,5 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { CdkDragDrop, DragDropModule } from '@angular/cdk/drag-drop';
 import { MatCardModule } from '@angular/material/card';
@@ -15,6 +15,8 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 
 import { WorkoutAuthoringService } from '../../core/workouts/workout-authoring.service';
 import { WorkoutsService } from '../../core/workouts/workouts.service';
+import { GoalsService } from '../../core/goals/goals.service';
+import { GoalResponse } from '../../core/api/generated/models/goal-response';
 import { GymsService } from '../../core/gyms/gyms.service';
 import { GymRoleService } from '../../core/gyms/gym-role.service';
 import { ProfileService } from '../../core/profile/profile.service';
@@ -81,6 +83,7 @@ interface GymOption {
   selector: 'app-workout-editor-page',
   imports: [
     FormsModule,
+    RouterLink,
     DragDropModule,
     MatCardModule,
     MatFormFieldModule,
@@ -99,6 +102,7 @@ export class WorkoutEditorPage implements OnInit {
   private readonly router = inject(Router);
   protected readonly authoring = inject(WorkoutAuthoringService);
   private readonly workoutsService = inject(WorkoutsService);
+  private readonly goalsService = inject(GoalsService);
   private readonly gymsService = inject(GymsService);
   private readonly roleService = inject(GymRoleService);
   private readonly profileService = inject(ProfileService);
@@ -133,6 +137,8 @@ export class WorkoutEditorPage implements OnInit {
   protected readonly editMode = computed(() => this.editId() !== null);
   protected readonly loadingExisting = signal(false);
   protected readonly editLoadError = signal<string | null>(null);
+  /** Active goals measured on the workout being edited. */
+  protected readonly linkedGoals = signal<GoalResponse[]>([]);
   protected readonly returnUrl = signal<string>('/');
   protected readonly gymLocked = signal(false);
 
@@ -225,12 +231,22 @@ export class WorkoutEditorPage implements OnInit {
     () => !this.saving() && this.workout().name.trim().length > 0,
   );
 
+  /** The notice is advisory, so a failure to load it leaves the editor as it was. */
+  private async loadLinkedGoals(workoutId: string): Promise<void> {
+    try {
+      this.linkedGoals.set((await this.goalsService.list('Active', workoutId)).goals);
+    } catch {
+      this.linkedGoals.set([]);
+    }
+  }
+
   async ngOnInit(): Promise<void> {
     const params = this.route.snapshot.paramMap;
     const query = this.route.snapshot.queryParamMap;
 
     const id = params.get('id');
     this.editId.set(id);
+    if (id) void this.loadLinkedGoals(id);
     this.returnUrl.set(query.get('returnUrl') ?? '/');
 
     const gymIdParam = query.get('gymId');
